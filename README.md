@@ -243,8 +243,8 @@ OpenWsa 目前由个人开发者借助 **Google Antigravity** 发起并维护，
 
 - **Built with**: **Google Antigravity** (by **[Chanyouhi](https://github.com/Chanyouhi)**)
 - **Upstream Open-Source Projects**: Android Open Source Project (AOSP), Linux Kernel, Magisk (topjohnwu), gfxstream / ANGLE, Microsoft Windows App SDK (WinUI 3).
-- **Disclaimer**: OpenWsa is an independent open-source project and is **not** affiliated with, endorsed by, or sponsored by Microsoft Corporation or Google LLC. `Windows`, `Android`, and `Google Play` are trademarks of their respective owners. See [NOTICE](NOTICE) for full legal notices.
+- **Disclaimer**: OpenWsa is an independent open-source project and is **not** affiliated with, endorsed by, or sponsored by Microsoft Corporation, Google LLC, or Intel Corporation. `Windows`, `Android`, and `Google Play` are trademarks of their respective owners. See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for full license and copyright notices.
 
 ## License
 
-Copyright © 2026 [Chanyouhi](https://github.com/Chanyouhi) & OpenWsa Contributors. Licensed under the **[Apache License 2.0](LICENSE)**.
+Copyright © 2026 [Chanyouhi](https://github.com/Chanyouhi) & OpenWsa Contributors. Original source code in this repository is licensed under the **[Apache License 2.0](LICENSE)**. Third-party open-source components (including Linux 6.6 LTS under GPL-2.0 and Magisk under GPL-3.0) and optional proprietary binaries in Release bundles remain governed by their respective licenses — see **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)**.

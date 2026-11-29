@@ -1,14 +1,26 @@
 OpenWsa
 Copyright 2026 Chanyouhi (https://github.com/Chanyouhi/OpenWsa)
 
-This product includes software developed for the OpenWsa open-source project
-(built with Google Antigravity) under the Apache License, Version 2.0.
+This repository's original source code, scripts, and documentation are licensed
+under the Apache License, Version 2.0 (see LICENSE).
 
-Third-Party Notices & Trademarks:
-- Android is a trademark of Google LLC. Portions of guest framework/SystemUI
-  interfaces target the Android Open Source Project (AOSP), Apache License 2.0.
-- Linux is the registered trademark of Linus Torvalds.
-- Windows and WinUI 3 / Windows App SDK are trademarks of Microsoft Corporation.
-- Magisk is an open-source project by John Wu (topjohnwu), GPLv3.
+Third-Party Licenses & Trademarks (see THIRD_PARTY_LICENSES.md for full details):
+- Third-party open-source components distributed in Release archives remain
+  governed by their respective original licenses and are NOT relicensed under
+  Apache-2.0:
+  * Android Open Source Project (AOSP), gfxstream, Vulkan-Loader: Apache-2.0
+  * ANGLE: BSD-3-Clause; Windows App SDK / WinUI 3: MIT
+  * Linux 6.6 LTS Kernel: GPL-2.0-only (kernel.org / AOSP kernel/common; config
+    fragment included in kernel/openwsa_x86_64.fragment)
+  * Magisk v31.1 (Magisk / Boot-Tools builds only): GPL-3.0-only
+    (https://github.com/topjohnwu/Magisk)
+- Optional third-party proprietary binaries included in certain Release archives
+  (such as Minimal Google Mobile Services / Google Play by Google LLC and Intel
+  Houdini by Intel Corporation) are NOT open source and remain the property of
+  their respective copyright holders. Zero proprietary binaries are included in
+  this Git source repository.
+- Android and Google Play are trademarks of Google LLC. Linux is the registered
+  trademark of Linus Torvalds. Windows and WinUI 3 are trademarks of Microsoft
+  Corporation. Intel is a trademark of Intel Corporation.
 - OpenWsa is an independent community project and is not affiliated with
-  Microsoft Corporation or Google LLC.
+  Microsoft Corporation, Google LLC, or Intel Corporation.
