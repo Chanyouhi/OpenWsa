@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<Package IgnorableNamespaces="desktop8"
+         xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+         xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+         xmlns:desktop8="http://schemas.microsoft.com/appx/manifest/desktop/windows10/8"
+         xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+         xmlns:com2="http://schemas.microsoft.com/appx/manifest/com/windows10/2"
+         xmlns:com3="http://schemas.microsoft.com/appx/manifest/com/windows10/3">
+  <Identity Name="OpenWsa.AndroidSubsystem"
+            Publisher="CN=OpenWsa"
+            Version="2.2.0.0"
+            ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>OpenWsa</DisplayName>
+    <PublisherDisplayName>OpenWsa Project</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.120" MaxVersionTested="10.0.26100.0" />
+    <PackageDependency Name="Microsoft.VCLibs.140.00.UWPDesktop" MinVersion="14.0.33728.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+    <PackageDependency Name="Microsoft.VCLibs.140.00" MinVersion="14.0.33519.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="zh-cn" />
+    <Resource Language="en-us" />
+    <Resource uap:Scale="100" />
+    <Resource uap:Scale="125" />
+    <Resource uap:Scale="150" />
+    <Resource uap:Scale="200" />
+    <Resource uap:Scale="400" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="WsaClient\WsaClient.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="OpenWsa"
+                          Description="OpenWsa Android 15 Subsystem for Windows"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Images\MedTile.png"
+                          Square44x44Logo="Images\AppList.png"
+                          AppListEntry="none">
+        <uap:DefaultTile Wide310x150Logo="Images\WideTile.png"
+                         Square71x71Logo="Images\SmallTile.png"
+                         Square310x310Logo="Images\LargeTile.png" />
+        <uap:SplashScreen Image="Images\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="18AF5090-C390-45D6-9FF1-CA3E608503B0" />
+        </desktop:Extension>
+        <uap:Extension Category="windows.protocol">
+          <uap3:Protocol Name="wsa" Parameters="/launch %1" />
+        </uap:Extension>
+        <uap:Extension Category="windows.protocol">
+          <uap3:Protocol Name="wsa-client" Parameters="/deeplink %1" />
+        </uap:Extension>
+        <uap5:Extension Category="windows.startupTask" uap10:Parameters="/restart 0">
+          <uap5:StartupTask TaskId="ContinuousVirtualMachine" Enabled="false" />
+        </uap5:Extension>
+        <uap5:Extension Category="windows.startupTask" uap10:Parameters="/partiallyrunning">
+          <uap5:StartupTask TaskId="PartiallyRunningVirtualMachine" Enabled="false" />
+        </uap5:Extension>
+        <uap3:Extension Category="windows.appExecutionAlias">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="WsaClient.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <desktop6:Extension Category="windows.service" Executable="WsaService\WsaService.exe" EntryPoint="WsaService.Service">
+          <desktop6:Service Name="WsaService" StartupType="manual" StartAccount="localSystem" />
+        </desktop6:Extension>
+        <com2:Extension Category="windows.comServer">
+          <com2:ComServer>
+            <com3:ServiceServer ServiceName="WsaService" LaunchAndActivationPermission="O:SYG:SYD:(A;;11;;;IU)">
+              <com3:Class Id="D738F5F3-7527-4DD6-BA47-D75688104C46" DisplayName="CLSID_OpenWsaServer" />
+            </com3:ServiceServer>
+            <com:ExeServer Executable="WsaClient\WsaClient.exe">
+              <com:Class Id="18AF5090-C390-45D6-9FF1-CA3E608503B0" DisplayName="CLSID_OpenWsaToastActivator" />
+              <com:Class Id="df32c7a1-a920-458d-a5c5-0e627f222be9" DisplayName="CLSID_OpenWsaWnsRefreshHandler" />
+              <com:Class Id="5c3e8567-7095-47c0-98e5-1d196ffcc857" DisplayName="CLSID_OpenWsaWnsPushHandler" />
+              <com:Class Id="BAF81707-7A8C-4A96-8B01-A9F16E444905" DisplayName="CLSID_OpenWsaSession" />
+              <com:Class Id="286DD941-F692-41ED-A20D-8E8AA9181B10" DisplayName="CLSID_OpenWsaClient" />
+              <com:Class Id="E04AE257-E3B5-4A50-830F-7CFB124A8661" DisplayName="CLSID_OpenWsaClientBindOnly" />
+              <com:Class Id="A09CE5A1-6194-4387-A6F1-FA4FD1C93AF0" DisplayName="CLSID_OpenWsaTestHooks" />
+            </com:ExeServer>
+          </com2:ComServer>
+        </com2:Extension>
+        <com2:Extension Category="windows.comInterface">
+          <com2:ComInterface>
+            <com:Interface Id="02754A08-9A4F-48DA-8209-51238D00278A" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="04A4E322-4148-44AF-9053-A7BEDD09178C" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="6A0E8133-9C70-4193-821F-A6FF231D5665" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="BC35C837-7915-45DE-AC1B-7A743AAD7188" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="E080792C-6458-49A4-AA35-D77EE2C6B1C9" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="D5873B8F-2048-4877-83A2-473DBA08ABD2" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:Interface Id="A2FD4EB6-587F-4646-A548-E245BDDF6FEB" ProxyStubClsid="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" />
+            <com:ProxyStub Id="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B" Path="WsaProxy\WsaProxy.dll" />
+          </com2:ComInterface>
+        </com2:Extension>
+      </Extensions>
+    </Application>
+    <Application Id="SettingsApp" Executable="OpenWsaSettings\OpenWsaSettings.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="OpenWsa"
+                          Description="OpenWsa 设置"
+                          Square150x150Logo="Images\MedTile.png"
+                          Square44x44Logo="Images\AppList.png"
+                          BackgroundColor="transparent">
+        <uap:DefaultTile Wide310x150Logo="Images\WideTile.png"
+                         Square71x71Logo="Images\SmallTile.png"
+                         Square310x310Logo="Images\LargeTile.png" />
+        <uap:SplashScreen Image="Images\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap:Extension Category="windows.protocol">
+          <uap3:Protocol Name="wsa-settings" />
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <rescap:Capability Name="packagedServices" />
+    <rescap:Capability Name="localSystemServices" />
+    <DeviceCapability Name="webcam" />
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="location" />
+  </Capabilities>
+  <Extensions>
+    <Extension Category="windows.activatableClass.proxyStub">
+      <ProxyStub ClassId="76913B52-F9EB-4FAE-8DE7-24C20BDCF37B">
+        <Path>WsaProxy\WsaProxy.dll</Path>
+        <Interface Name="IWsaClient" InterfaceId="BC35C837-7915-45DE-AC1B-7A743AAD7188" />
+      </ProxyStub>
+    </Extension>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="WsaClient\WsaClient.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="58526" LocalPortMax="58526" Profile="private" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+</Package>

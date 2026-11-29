@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+    <ProjectGuid>{7E2D8C41-5A19-4F0B-8A3C-9D14E5F20B11}</ProjectGuid>
+    <ProjectName>OpenWsaClient</ProjectName>
+    <RootNamespace>OpenWsaClient</RootNamespace>
+    <TargetName>OpenWsaClient</TargetName>
+    <Keyword>Win32Proj</Keyword>
+    <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.22000.0</WindowsTargetPlatformMinVersion>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup>
+    <BaseOutputPath>$(ProjectDir)bin\</BaseOutputPath>
+    <OutputPath>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutputPath>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)'==''">$(ProjectDir)obj\</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Platform)\$(Configuration)\</IntermediateOutputPath>
+    <OutDir>$(OutputPath)</OutDir>
+    <IntDir>$(IntermediateOutputPath)</IntDir>
+  </PropertyGroup>
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalOptions>%(AdditionalOptions) /utf-8</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>advapi32.lib;ole32.lib;oleaut32.lib;shell32.lib;d3d11.lib;dxgi.lib;d2d1.lib;dcomp.lib;dwrite.lib;dwmapi.lib;user32.lib;gdi32.lib;gdiplus.lib;winmm.lib;ws2_32.lib;runtimeobject.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClInclude Include="AppsSyncHost.h" />
+    <ClInclude Include="BootSplashWindow.h" />
+    <ClInclude Include="CliDispatch.h" />
+    <ClInclude Include="ClientSysUiBridge.h" />
+    <ClInclude Include="DeviceHostIpcClient.h" />
+    <ClInclude Include="DisplayHost.h" />
+    <ClInclude Include="WsaClientComServer.h" />
+    <ClInclude Include="WsaClientInterfaces.h" />
+    <ClInclude Include="..\Common\ClientLog.h" />
+    <ClInclude Include="..\Common\DeviceHostIpcProtocol.h" />
+    <ClInclude Include="..\Common\IDisplaySink.h" />
+    <ClInclude Include="..\Common\IVmSessionControl.h" />
+    <ClInclude Include="..\Common\OpenWsaPackagePaths.h" />
+    <ClInclude Include="..\Common\OpenWsaBrandIcon.h" />
+    <ClInclude Include="..\Common\OpenWsaI18n.h" />
+    <ClInclude Include="..\Common\WsaVmStateShared.h" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="AppsSyncHost.cpp" />
+    <ClCompile Include="BootSplashWindow.cpp" />
+    <ClCompile Include="CliDispatch.cpp" />
+    <ClCompile Include="ClientMain.cpp" />
+    <ClCompile Include="ClientSysUiBridge.cpp" />
+    <ClCompile Include="DeviceHostIpcClient.cpp" />
+    <ClCompile Include="DisplayHost.cpp" />
+    <ClCompile Include="OpenWsaTsfTextStore.cpp" />
+    <ClCompile Include="WsaClientComServer.cpp" />
+    <ClCompile Include="..\Common\ClientLog.cpp" />
+    <ClCompile Include="..\Common\OpenWsaBrandIcon.cpp" />
+    <ClCompile Include="..\Common\OpenWsaI18n.cpp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ResourceCompile Include="Client.rc" />
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

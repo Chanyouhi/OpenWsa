@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+    <ProjectGuid>{9B4E2D17-6C38-4F1A-B82E-3D71C5A9E402}</ProjectGuid>
+    <ProjectName>OpenWsaDeviceHost</ProjectName>
+    <RootNamespace>OpenWsaDeviceHost</RootNamespace>
+    <TargetName>OpenWsaDeviceHost</TargetName>
+    <Keyword>Win32Proj</Keyword>
+    <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.22000.0</WindowsTargetPlatformMinVersion>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup>
+    <BaseOutputPath>$(ProjectDir)bin\</BaseOutputPath>
+    <OutputPath>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutputPath>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)'==''">$(ProjectDir)obj\</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Platform)\$(Configuration)\</IntermediateOutputPath>
+    <OutDir>$(OutputPath)</OutDir>
+    <IntDir>$(IntermediateOutputPath)</IntDir>
+  </PropertyGroup>
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Client;$(ProjectDir)..\Common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>advapi32.lib;ole32.lib;oleaut32.lib;ws2_32.lib;iphlpapi.lib;shell32.lib;d3d11.lib;dxgi.lib;user32.lib;gdi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClInclude Include="DeviceHostIpcServer.h" />
+    <ClInclude Include="VirtualDisplayManager.h" />
+    <ClInclude Include="..\Common\ClientLog.h" />
+    <ClInclude Include="..\Common\DeviceHostIpcProtocol.h" />
+    <ClInclude Include="..\Common\IDisplaySink.h" />
+    <ClInclude Include="..\Common\IVmSessionControl.h" />
+    <ClInclude Include="..\Common\OpenWsaPackagePaths.h" />
+    <ClInclude Include="..\Common\VirtioFsPipeProtocol.h" />
+    <ClInclude Include="..\Client\AppsSyncHost.h" />
+    <ClInclude Include="..\Client\AudioInHost.h" />
+    <ClInclude Include="..\Client\AudioOutHost.h" />
+    <ClInclude Include="..\Client\CameraHost.h" />
+    <ClInclude Include="..\Client\CliDispatch.h" />
+    <ClInclude Include="..\Client\HostBluetoothBridge.h" />
+    <ClInclude Include="..\Client\HostWifiBridge.h" />
+    <ClInclude Include="..\Client\HvSocketProxy.h" />
+    <ClInclude Include="..\Client\NotificationHost.h" />
+    <ClInclude Include="..\Client\RcmServer.h" />
+    <ClInclude Include="..\Client\VirtioFsHostClient.h" />
+    <ClInclude Include="..\Client\VirtioGpuDevice.h" />
+    <ClInclude Include="..\Client\VmHostSession.h" />
+    <ClInclude Include="..\Client\WsaClientInterfaces.h" />
+    <ClInclude Include="..\Service\HdvDeviceHost.h" />
+    <ClInclude Include="..\Service\VirtioFsEngine.h" />
+    <ClInclude Include="..\Service\VirtioPciTransport.h" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="DeviceHostMain.cpp" />
+    <ClCompile Include="DeviceHostIpcServer.cpp" />
+    <ClCompile Include="VirtualDisplayManager.cpp" />
+    <ClCompile Include="..\Common\ClientLog.cpp" />
+    <ClCompile Include="..\Client\AppsSyncHost.cpp" />
+    <ClCompile Include="..\Client\AudioInHost.cpp" />
+    <ClCompile Include="..\Client\AudioOutHost.cpp" />
+    <ClCompile Include="..\Client\CameraHost.cpp" />
+    <ClCompile Include="..\Client\CliDispatch.cpp" />
+    <ClCompile Include="..\Client\HostBluetoothBridge.cpp" />
+    <ClCompile Include="..\Client\HostWifiBridge.cpp" />
+    <ClCompile Include="..\Client\HvSocketProxy.cpp" />
+    <ClCompile Include="..\Client\NotificationHost.cpp" />
+    <ClCompile Include="..\Client\RcmServer.cpp" />
+    <ClCompile Include="..\Client\VirtioFsHostClient.cpp" />
+    <ClCompile Include="..\Client\VirtioGpuDevice.cpp" />
+    <ClCompile Include="..\Client\VmHostSession.cpp" />
+    <ClCompile Include="..\Service\HdvDeviceHost.cpp" />
+    <ClCompile Include="..\Service\VirtioFsEngine.cpp" />
+    <ClCompile Include="..\Service\VirtioPciTransport.cpp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ResourceCompile Include="DeviceHost.rc" />
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

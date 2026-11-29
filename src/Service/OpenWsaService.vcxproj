@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+    <ProjectGuid>{B4A7C3D1-9E28-4C11-9F6A-2C8E14A5D901}</ProjectGuid>
+    <ProjectName>OpenWsaService</ProjectName>
+    <RootNamespace>OpenWsaService</RootNamespace>
+    <TargetName>OpenWsaService</TargetName>
+    <Keyword>Win32Proj</Keyword>
+    <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.22000.0</WindowsTargetPlatformMinVersion>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup>
+    <BaseOutputPath>$(ProjectDir)bin\</BaseOutputPath>
+    <OutputPath>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutputPath>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)'==''">$(ProjectDir)obj\</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Platform)\$(Configuration)\</IntermediateOutputPath>
+    <OutDir>$(OutputPath)</OutDir>
+    <IntDir>$(IntermediateOutputPath)</IntDir>
+  </PropertyGroup>
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>advapi32.lib;ole32.lib;oleaut32.lib;ws2_32.lib;wbemuuid.lib;iphlpapi.lib;virtdisk.lib;bcrypt.lib;wtsapi32.lib;userenv.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClInclude Include="..\Common\BootloaderState.h" />
+    <ClInclude Include="VirtualBootloader.h" />
+    <ClInclude Include="WslCoreAbi.h" />
+    <ClInclude Include="WsaServiceInterfaces.h" />
+    <ClInclude Include="IVmRuntimeHost.h" />
+    <ClInclude Include="HcsJsonBuilder.h" />
+    <ClInclude Include="HcnNetworkManager.h" />
+    <ClInclude Include="HdvDeviceHost.h" />
+    <ClInclude Include="VirtioPciTransport.h" />
+    <ClInclude Include="VirtioFsEngine.h" />
+    <ClInclude Include="HcsVmHost.h" />
+    <ClInclude Include="WslCoreHost.h" />
+    <ClInclude Include="VmConfigBuilder.h" />
+    <ClInclude Include="VmEventServer.h" />
+    <ClInclude Include="WsaServiceCom.h" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="..\Common\BootloaderState.cpp" />
+    <ClCompile Include="VirtualBootloader.cpp" />
+    <ClCompile Include="HcsJsonBuilder.cpp" />
+    <ClCompile Include="HcnNetworkManager.cpp" />
+    <ClCompile Include="HdvDeviceHost.cpp" />
+    <ClCompile Include="VirtioPciTransport.cpp" />
+    <ClCompile Include="VirtioFsEngine.cpp" />
+    <ClCompile Include="HcsVmHost.cpp" />
+    <ClCompile Include="WslCoreHost.cpp" />
+    <ClCompile Include="VmConfigBuilder.cpp" />
+    <ClCompile Include="VmEventServer.cpp" />
+    <ClCompile Include="WsaServiceCom.cpp" />
+    <ClCompile Include="ServiceMain.cpp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ResourceCompile Include="Service.rc" />
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

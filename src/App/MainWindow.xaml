@@ -1,0 +1,259 @@
+﻿<Grid
+    xmlns="using:Microsoft.UI.Xaml.Controls"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="White">
+
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Border Background="#F3F3F3" BorderBrush="#1A000000" BorderThickness="0,0,1,0" Padding="8,56,8,12">
+        <StackPanel Spacing="2">
+            <Button x:Name="NavSystem" Height="40" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Background="Transparent"
+                    BorderThickness="0" Padding="8,0" CornerRadius="4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="SystemAccent" Width="3" Height="20" CornerRadius="2"
+                            Background="#0067C0" Visibility="Collapsed" />
+                    <FontIcon Grid.Column="1" Glyph="&#xE7F8;" FontSize="16" />
+                    <TextBlock Grid.Column="2" Text="系统" FontSize="14" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
+            <Button x:Name="NavApps" Height="40" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Background="Transparent"
+                    BorderThickness="0" Padding="8,0" CornerRadius="4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="AppsAccent" Width="3" Height="20" CornerRadius="2"
+                            Background="#0067C0" Visibility="Collapsed" />
+                    <FontIcon Grid.Column="1" Glyph="&#xE71D;" FontSize="16" />
+                    <TextBlock Grid.Column="2" Text="应用" FontSize="14" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
+            <Button x:Name="NavAdvanced" Height="40" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Background="Transparent"
+                    BorderThickness="0" Padding="8,0" CornerRadius="4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="AdvancedAccent" Width="3" Height="20" CornerRadius="2"
+                            Background="#0067C0" Visibility="Collapsed" />
+                    <FontIcon Grid.Column="1" Glyph="&#xE713;" FontSize="16" />
+                    <TextBlock Grid.Column="2" Text="高级设置" FontSize="14" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
+            <Button x:Name="NavAbout" Height="40" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Background="Transparent"
+                    BorderThickness="0" Padding="8,0" CornerRadius="4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="AboutAccent" Width="3" Height="20" CornerRadius="2"
+                            Background="#0067C0" Visibility="Collapsed" />
+                    <FontIcon Grid.Column="1" Glyph="&#xE946;" FontSize="16" />
+                    <TextBlock Grid.Column="2" Text="关于" FontSize="14" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+        </StackPanel>
+    </Border>
+
+    <Grid Grid.Column="1" Margin="84,0,84,24">
+
+    <ScrollViewer x:Name="SystemPanel" Visibility="Collapsed">
+        <StackPanel Spacing="12">
+            <TextBlock Text="系统" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="OpenWsa" Opacity="0.7" />
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="子系统状态" FontSize="14" Foreground="#E4000000" />
+                        <TextBlock Text="正在运行" FontSize="12" Foreground="#5F5F5F" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="启动" />
+                        <Button Content="关闭" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+
+    <ScrollViewer x:Name="AppsPanel" Visibility="Collapsed">
+        <StackPanel Spacing="12">
+            <TextBlock Text="应用" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="已安装的 Android 应用" Opacity="0.7" />
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16">
+                <TextBlock Text="应用列表将在 Step 3 接入 IWsaBackend / AndroidBridge。"
+                           FontSize="12" Foreground="#5F5F5F" />
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+
+    <ScrollViewer x:Name="AdvancedPanel">
+        <StackPanel Spacing="0">
+            <TextBlock Text="高级设置" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,0,12,0" Margin="0,0,0,12">
+                <StackPanel>
+                    <Grid x:Name="DeveloperModeItem" Margin="0,12,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="68" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="154" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE90F;" FontSize="20"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="开发人员模式" FontSize="14" Foreground="#E4000000" />
+                            <TextBlock Text="同一专用网络上的设备可以访问子系统。" FontSize="12" Foreground="#5F5F5F" />
+                            <TextBlock Text="面向应用开发人员的帮助  |  管理开发人员设置" FontSize="12"
+                                       Foreground="#0067C0" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="DeveloperModeToggle" Grid.Column="2"
+                                      OnContent="开" OffContent="关" MinWidth="154"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid x:Name="AdbDebugItem" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="68" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="154" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="开启 ADB 调试" FontSize="14" Foreground="#E4000000" />
+                            <TextBlock Text="允许通过 ADB 连接子系统" FontSize="12" Foreground="#5F5F5F" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="AdbDebugToggle" Grid.Column="2"
+                                      OnContent="开" OffContent="关" MinWidth="154"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE950;" FontSize="20" HorizontalAlignment="Left" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="内存和性能" FontSize="14" Foreground="#E4000000" />
+                        <TextBlock Text="按需 / 部分运行 / 连续" FontSize="12" Foreground="#5F5F5F" />
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Opacity="0.6" />
+                </Grid>
+            </Border>
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7F4;" FontSize="20" HorizontalAlignment="Left" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="图形首选项" FontSize="14" Foreground="#E4000000" />
+                        <TextBlock Text="自动 / 集成显卡 / 独立显卡" FontSize="12" Foreground="#5F5F5F" />
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Opacity="0.6" />
+                </Grid>
+            </Border>
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7C4;" FontSize="20" HorizontalAlignment="Left" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="窗口焦点" FontSize="14" Foreground="#E4000000" />
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Opacity="0.6" />
+                </Grid>
+            </Border>
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8A7;" FontSize="20" HorizontalAlignment="Left" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="OpenWsa 开源子系统" FontSize="14" Foreground="#E4000000" />
+                        <TextBlock Text="基于 Android 15 QPR2 与 Linux 6.6 LTS 的独立运行时。" FontSize="12" Foreground="#5F5F5F" />
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE8A7;" FontSize="12" Opacity="0.6" />
+                </Grid>
+            </Border>
+
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE9D9;" FontSize="20" HorizontalAlignment="Left" />
+                    <TextBlock Grid.Column="1" Text="实验性功能" FontSize="14" Foreground="#E4000000"
+                               VerticalAlignment="Center" />
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Opacity="0.6" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+
+    <ScrollViewer x:Name="AboutPanel" Visibility="Collapsed">
+        <StackPanel Spacing="12">
+            <TextBlock Text="关于" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="OpenWsaSettings" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="C++20 / WinUI 3 源码级重写" FontSize="12" Opacity="0.7" />
+            <Border Background="#B3FFFFFF" BorderBrush="#19000000" BorderThickness="1"
+                    CornerRadius="3" Padding="12,16,12,16">
+                <TextBlock x:Name="PackageInfo" FontFamily="Consolas" FontSize="12"
+                           TextWrapping="Wrap" />
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+    </Grid>
+</Grid>
+
+

@@ -1,0 +1,124 @@
+import "oaidl.idl";
+import "ocidl.idl";
+
+[
+    object,
+    uuid(6A0E8133-9C70-4193-821F-A6FF231D5665),
+    pointer_default(unique)
+]
+interface IVirtualMachineCallbacks : IUnknown
+{
+    HRESULT OnMachineEvent();
+};
+
+[
+    object,
+    uuid(04A4E322-4148-44AF-9053-A7BEDD09178C),
+    pointer_default(unique)
+]
+interface IVirtualMachine : IUnknown
+{
+    HRESULT GetId([out] GUID* id);
+    HRESULT GetGuestIpAddress([out] BSTR* ipAddress);
+    HRESULT GetHostIpAddress([out] BSTR* ipAddress);
+    HRESULT GetNetworkModeFlag([out] LONG* state);
+    HRESULT Terminate();
+    HRESULT StopDiagnostics();
+    HRESULT GetDmesgFailureResult([out] LONG* result);
+};
+
+[
+    object,
+    uuid(02754A08-9A4F-48DA-8209-51238D00278A),
+    pointer_default(unique)
+]
+interface IWsaService : IUnknown
+{
+    HRESULT StartVirtualMachine(
+        [in] unsigned hyper memorySizeBytes,
+        [in] BSTR diagnosticsPath,
+        [in] unsigned long fstabVersion,
+        [in] BSTR userdataVhdxPath,
+        [in] BSTR metadataVhdxPath,
+        [in] BSTR displayName,
+        [in] unsigned char optionalDiagnosticDataEnabled,
+        [in] unsigned char saveOptionalDiagnosticData,
+        [in] unsigned char localNetworkAccessEnabled,
+        [in] unsigned long lcdDensity,
+        [in] BSTR sharedTmpPath,
+        [in] BSTR windowsUserPath,
+        [in] BSTR sharedAnrPath,
+        [in] BSTR sharedTombstonePath,
+        [in] unsigned char kgdbEnabled,
+        [in] unsigned long kgdbPort,
+        [in] unsigned char kgdbWaitEnabled,
+        [in] IVirtualMachineCallbacks* callbacks,
+        [out] IVirtualMachine** vmOut);
+
+    HRESULT SetOptionalDiagnosticDataEnabled([in] unsigned char enabled);
+    HRESULT SetSaveOptionalDiagnosticDataEnabled([in] unsigned char enabled);
+    HRESULT FlushDiagnostics();
+};
+
+[
+    object,
+    uuid(A2FD4EB6-587F-4646-A548-E245BDDF6FEB),
+    pointer_default(unique)
+]
+interface IWsaSessionCallbacks : IUnknown
+{
+    HRESULT OnSessionEvent();
+    HRESULT OnMessage([in] BSTR message);
+    HRESULT OnMessageWithWindow([in] BSTR message, [in] HWND hwnd, [in] LONG code);
+};
+
+[
+    object,
+    uuid(BC35C837-7915-45DE-AC1B-7A743AAD7188),
+    pointer_default(unique)
+]
+interface IWsaClient : IUnknown
+{
+    HRESULT LaunchApplication([in] BSTR uri);
+    HRESULT StartVM();
+    HRESULT GetVMName([out] BSTR* name);
+    HRESULT TerminateVM();
+    HRESULT Restart();
+    HRESULT ApplySaveOptionalDiagnosticDataSetting();
+    HRESULT GetSession();
+    HRESULT ApplyOptionalDiagnosticDataSetting();
+    HRESULT ApplyDeveloperModeSettings();
+    HRESULT SetFocusedWindow([in] BSTR windowName);
+    HRESULT ClearFocusedWindow();
+};
+
+[
+    object,
+    uuid(D5873B8F-2048-4877-83A2-473DBA08ABD2),
+    pointer_default(unique)
+]
+interface IWsaSession : IUnknown
+{
+    HRESULT GetState([out] int* state);
+    HRESULT GetVmId([out] LONG* id);
+    HRESULT SetAdbPort([in] LONG port);
+    HRESULT OpenDeveloperSettings();
+    HRESULT GetDeveloperModeEnabled([out] LONG* enabled);
+    HRESULT RegisterSessionCallbacks([in] IWsaSessionCallbacks* cb);
+    HRESULT LaunchApp([in] BSTR app, [in] LONG a, [in] LONG b, [in] LONG c, [in] LONG d);
+    HRESULT OpenUrl([in] BSTR uri);
+    HRESULT SetStayAwakeEnabled([in] LONG enabled);
+    HRESULT SetFixedFocusMode([in] int mode);
+    HRESULT SetVMLifeCycleMode([in] int mode);
+    HRESULT Close();
+};
+
+[
+    object,
+    uuid(E080792C-6458-49A4-AA35-D77EE2C6B1C9),
+    pointer_default(unique)
+]
+interface IWsaTestHooks : IUnknown
+{
+    HRESULT RunTestHook();
+};

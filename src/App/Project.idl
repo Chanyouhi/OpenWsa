@@ -1,0 +1,9 @@
+// OpenWsaSettings - Step 1 runtime classes
+namespace OpenWsaSettings
+{
+    [default_interface]
+    runtimeclass MainWindow : Microsoft.UI.Xaml.Window
+    {
+        MainWindow();
+    }
+}

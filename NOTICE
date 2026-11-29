@@ -1,0 +1,14 @@
+OpenWsa
+Copyright 2026 Chanyouhi (https://github.com/Chanyouhi/OpenWsa)
+
+This product includes software developed for the OpenWsa open-source project
+(built with Google Antigravity) under the Apache License, Version 2.0.
+
+Third-Party Notices & Trademarks:
+- Android is a trademark of Google LLC. Portions of guest framework/SystemUI
+  interfaces target the Android Open Source Project (AOSP), Apache License 2.0.
+- Linux is the registered trademark of Linus Torvalds.
+- Windows and WinUI 3 / Windows App SDK are trademarks of Microsoft Corporation.
+- Magisk is an open-source project by John Wu (topjohnwu), GPLv3.
+- OpenWsa is an independent community project and is not affiliated with
+  Microsoft Corporation or Google LLC.

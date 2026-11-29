@@ -1,0 +1,12 @@
+; OpenWSA SELinux Policy — Module 50: M3 Virtual Bootloader (boot/misc BCB & Recovery)
+; Grants compliant access to virtual /dev/block/sdg (boot_block_device) and
+; /dev/block/sdh (misc_block_device) for AOSP BCB MasterClear / Recovery / Fastboot.
+
+(allow label_block_devices boot_block_device_@VER@ (blk_file (getattr relabelfrom relabelto)))
+(allow label_block_devices misc_block_device_@VER@ (blk_file (getattr relabelfrom relabelto)))
+(allow vendor_misc_writer_@VER@ misc_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))
+(allow uncrypt_@VER@ misc_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))
+(allow recovery_@VER@ misc_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))
+(allow recovery_@VER@ boot_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))
+(allow update_engine_@VER@ boot_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))
+(allow update_engine_@VER@ misc_block_device_@VER@ (blk_file (ioctl read write getattr lock append map open)))

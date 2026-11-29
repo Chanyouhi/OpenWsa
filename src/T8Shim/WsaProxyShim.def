@@ -1,0 +1,4 @@
+LIBRARY WsaProxy
+EXPORTS
+    DllGetClassObject=ProxyDllGetClassObject
+    DllCanUnloadNow=ProxyDllCanUnloadNow

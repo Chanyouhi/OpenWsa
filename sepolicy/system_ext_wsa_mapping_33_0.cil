@@ -1,0 +1,48 @@
+; =============================================================================
+; OpenWSA system_ext SELinux 33.0 Version Mapping (Android 14 / 15+ portable)
+; Maps versioned *_33_0 vendor policy attributes to system_ext WSA types.
+; =============================================================================
+
+(typeattribute gskserver_33_0)
+(expandtypeattribute (gskserver_33_0) true)
+(typeattributeset gskserver_33_0 (gskserver))
+
+(typeattribute gskserver_exec_33_0)
+(expandtypeattribute (gskserver_exec_33_0) true)
+(typeattributeset gskserver_exec_33_0 (gskserver_exec))
+
+(typeattribute rcmsvc_33_0)
+(expandtypeattribute (rcmsvc_33_0) true)
+(typeattributeset rcmsvc_33_0 (rcmsvc))
+
+(typeattribute rcmsvc_exec_33_0)
+(expandtypeattribute (rcmsvc_exec_33_0) true)
+(typeattributeset rcmsvc_exec_33_0 (rcmsvc_exec))
+
+(typeattribute rcmtestsvc_33_0)
+(expandtypeattribute (rcmtestsvc_33_0) true)
+(typeattributeset rcmtestsvc_33_0 (rcmtestsvc))
+
+(typeattribute rcmtestsvc_exec_33_0)
+(expandtypeattribute (rcmtestsvc_exec_33_0) true)
+(typeattributeset rcmtestsvc_exec_33_0 (rcmtestsvc_exec))
+
+(typeattribute sysprep_service_33_0)
+(expandtypeattribute (sysprep_service_33_0) true)
+(typeattributeset sysprep_service_33_0 (sysprep_service))
+
+(typeattribute sysprep_service_exec_33_0)
+(expandtypeattribute (sysprep_service_exec_33_0) true)
+(typeattributeset sysprep_service_exec_33_0 (sysprep_service_exec))
+
+(typeattribute logcat_forwarder_33_0)
+(expandtypeattribute (logcat_forwarder_33_0) true)
+(typeattributeset logcat_forwarder_33_0 (logcat_forwarder))
+
+(typeattribute logcat_forwarder_exec_33_0)
+(expandtypeattribute (logcat_forwarder_exec_33_0) true)
+(typeattributeset logcat_forwarder_exec_33_0 (logcat_forwarder_exec))
+
+(typeattribute windows-allocator-hal_tmpfs_33_0)
+(expandtypeattribute (windows-allocator-hal_tmpfs_33_0) true)
+(typeattributeset windows-allocator-hal_tmpfs_33_0 (windows-allocator-hal_tmpfs))

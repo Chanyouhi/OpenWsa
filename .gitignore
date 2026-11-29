@@ -1,0 +1,47 @@
+# Build outputs & Visual Studio artifacts
+bin/
+obj/
+x64/
+Debug/
+Release/
+.vs/
+Generated Files/
+*.user
+*.suo
+*.pdb
+*.ipdb
+*.iobj
+*.pch
+*.ipch
+*.tlog
+*.log
+*.tmp
+*.bak
+
+# NuGet / Third-party caches
+local_nuget/
+packages/
+gpackages/
+third_party/
+backups/
+sample_tmp/
+
+# Android / Gradle / Disk images
+build/
+.gradle/
+*.vhdx
+*.vhd
+*.img
+*.apk
+*.jar
+*.zip
+*.7z
+*.iso
+
+# Code signing private keys (NEVER COMMIT!)
+*.pfx
+*.p12
+*.key
+*.pem
+Signing/
+README_PRIVATE_KEY.txt

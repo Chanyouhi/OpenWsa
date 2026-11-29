@@ -1,0 +1,4 @@
+LIBRARY WSACodecs
+EXPORTS
+    ?CreateAndroidMFTDecoder@@YAPEAVIMFTDecoderWrapper@@PEAUIMFDXGIDeviceManager@@@Z=ProxyCreateAndroidMFTDecoder
+    ?IsCodecSupported@@YA_NW4CodecType@@_N@Z=ProxyIsCodecSupported
