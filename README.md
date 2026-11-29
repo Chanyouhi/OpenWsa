@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/openwsa-logo.png" width="128" height="128" alt="OpenWsa Logo" />
+
 # OpenWsa
 
 **Independent Open-Source Android 15 Subsystem for Windows**  
