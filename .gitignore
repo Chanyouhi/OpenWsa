@@ -45,3 +45,6 @@ build/
 *.pem
 Signing/
 README_PRIVATE_KEY.txt
+
+# apksigner detached signatures
+*.idsig

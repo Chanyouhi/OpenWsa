@@ -19,6 +19,7 @@ param(
     [string]$Locale = '',
     [switch]$SkipTalkBack,
     [switch]$SkipTts,
+    [switch]$SkipTtsBridge,
     [switch]$NoEnable,
     [switch]$Uninstall
 )
@@ -33,6 +34,8 @@ $talkBackComponent = 'com.google.android.marvin.talkback/com.google.android.marv
 $ttsPkg = 'com.reecedunn.espeak'
 $talkBackApk = Join-Path $apkDir 'android-accessibility-suite.apk'
 $ttsApk = Join-Path $apkDir 'espeak.apk'
+$ttsBridgePkg = 'org.openwsa.tts'
+$ttsBridgeApk = Join-Path $apkDir 'openwsa-tts-engine.apk'
 
 function Resolve-Adb {
     param([string]$Explicit)
@@ -124,7 +127,7 @@ if ($Uninstall) {
     } catch {
         Write-Warning "Could not clear accessibility settings: $($_.Exception.Message)"
     }
-    foreach ($pkg in @($talkBackPkg, $ttsPkg)) {
+    foreach ($pkg in @($talkBackPkg, $ttsPkg, $ttsBridgePkg)) {
         $present = (Invoke-Adb shell pm list packages $pkg) -join ''
         if ($present -match [regex]::Escape($pkg)) {
             Write-Host "  removing $pkg"
@@ -151,6 +154,14 @@ if (-not $SkipTalkBack) {
 if (-not $SkipTts) {
     Write-Host "  installing eSpeak TTS ($ttsPkg)"
     Invoke-Adb install -r $ttsApk | Out-Null
+}
+if (-not $SkipTtsBridge) {
+    if (Test-Path -LiteralPath $ttsBridgeApk) {
+        Write-Host "  installing OpenWsa TTS bridge ($ttsBridgePkg)"
+        Invoke-Adb install -r $ttsBridgeApk | Out-Null
+    } else {
+        Write-Warning "Missing $ttsBridgeApk - build it with build_tts_engine.sh to get Windows voices via Tolk"
+    }
 }
 
 if ($NoEnable) {
@@ -180,8 +191,12 @@ Invoke-Adb shell settings put secure openwsa_screen_reader_enabled 1 | Out-Null
 
 # --- Point the system at a TTS engine that exists on this image ---------------
 $engines = ((Invoke-Adb shell pm list packages com.google.android.tts) -join '')
+$bridgeList = ((Invoke-Adb shell pm list packages $ttsBridgePkg) -join '')
 $chosenTts = ''
-if ($engines -match 'com\.google\.android\.tts') {
+if ($bridgeList -match [regex]::Escape($ttsBridgePkg)) {
+    # Windows voices through Tolk: same idea as WSA, but the user's own screen reader speaks.
+    $chosenTts = $ttsBridgePkg
+} elseif ($engines -match 'com\.google\.android\.tts') {
     $chosenTts = 'com.google.android.tts'
 } elseif (((Invoke-Adb shell pm list packages $ttsPkg) -join '') -match [regex]::Escape($ttsPkg)) {
     $chosenTts = $ttsPkg

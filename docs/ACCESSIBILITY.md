@@ -38,11 +38,32 @@ Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenW
 - **新命令 `A11Y_STATUS`**：回一行 `A11Y {...}` JSON，包含 `talkback`、已装会说话服务列表、已装 TTS 引擎、当前默认引擎、`accessibility_enabled` 与 `touch_exploration_enabled`。方便 `adb` 之外的通道（宿主桥）随时体检。
 
 对应代码：`OpenWsaSystemUI/com/android/systemui/openwsa/OpenWsaSysUiBridge.java`
-（`A11Y_TALKBACK_*` 常量、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`setScreenReader`、`buildA11yStatusLine`，以及命令分发里的 `A11Y_STATUS` 分支）。
+（`A11Y_TALKBACK_PKGS`、`OPENWSA_TTS_*`、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`talkBackComponents`、`setServiceEnabledViaFramework`、`setServiceEnabledViaBinder`、`enabledAccessibilityServices`、`setScreenReader`、`buildA11yStatusLine`、`registerTtsRelay`、`relayTtsSay`，以及命令分发里的 `A11Y_STATUS` 分支）。
+宿主侧：`src/Client/ClientSysUiBridge.cpp`（`EnsureTolkLoaded` / `SpeakWithTolk` / `SilenceTolk` / `HandleTtsSay` / `HotkeyLoop`，以及 `HandleIncomingLine` 里的 `TTS_SAY`、`TTS_STOP`）。
 
 ### 2.2 为什么宿主不用改
 
 宿主本来就是权威方（Windows 阅读器是否在跑），协议也是现成的单行文本。新增的 `A11Y` 行宿主不解析也不会出错（`HandleIncomingLine` 按前缀分发，未知前缀直接忽略）。如果以后想在 OpenWsa 设置里做「Android 朗读」独立开关，只需要在 `ClientSysUiBridge` 里加一个 LocalSettings 键作为 `lastSr = winSr || forced` 的旁路，仍不必改协议。
+
+## 2.3 官方 WSA 是怎么做的（研究结论，作为本方案的对照）
+
+WSA 已停止支持，但它当年的实现有据可查：
+
+- **屏幕阅读器就是 Google TalkBack**：包名 `com.google.android.accessibility.talkback`（AOSP/product 那份，与 Play 商店的 `marvin.talkback` 不同），放在 `/product`，用 WSA 构建密钥重新签名。参见 `wesmar/wsa-next` README「WSA's screen reader」段。
+- **开关由 SystemApp 做**：`Win + Ctrl + T` 不是写设置，而是让特权应用 SystemApp 直接开/关 TalkBack 的 `AccessibilityService`。
+- **语音交给 Windows**：TalkBack 绑的是 UserApp（`com.microsoft.windows.userapp`）自带的 TTS 引擎，该引擎把文本经 vsock/protobuf 转给宿主，用 Windows 的声音（OneCore：Microsoft Richard/David 等）念。证据：`microsoft/WSA` #508（Android 的 TTS 设置里能选 Windows 语音）、#505（句间爆音）、`MustardChef/WSABuilds` #784（换成第三方引擎无效，日志显示又绑回 UserApp）。
+- **Windows 侧只做宿主 UI 的无障碍**：release notes 只有「WSA 设置应用无障碍改进」「Amazon Appstore 屏幕阅读器支持」；没有 UIA 桥，Narrator 读不到 Android 应用内容。
+
+本项目据此对齐三点，差异只有语音出口：
+
+| 能力 | 官方 WSA | OpenWsa（本轮） |
+| :--- | :--- | :--- |
+| 屏幕阅读器 | Google TalkBack（product 版，重签名） | Google TalkBack（商店签名版），两个包名都认 |
+| 开关 | SystemApp 调无障碍服务开关 + Win+Ctrl+T | SystemUI 反射 `AccessibilityManager#setAccessibilityServiceEnabled`（失败退 Binder / 设置），宿主注册 Win+Ctrl+T |
+| 语音 | UserApp TTS → Windows 声音 | `org.openwsa.tts` 语音桥 → **Tolk**（NVDA / JAWS / SuperNova / SAPI），只在该朗读真被调用时出声 |
+| 离线兜底 | 无 | eSpeak（客机本地合成，走既有 48 kHz vsock 音频通道） |
+
+语音桥的链路：`TextToSpeechService.onSynthesizeText` → 广播 `org.openwsa.tts.SAY` → `OpenWsaSysUiBridge` 转 `TTS_SAY <base64> [locale]` → `ClientSysUiBridge::HandleTtsSay` → `Tolk_Output`。`onStop` 对应 `TTS_STOP` → `Tolk_Silence`。宿主懒加载 `Tolk.dll`（放在 `WsaClient.exe` 旁边，x64），找不到只记日志。
 
 ## 3. 键盘与指针
 

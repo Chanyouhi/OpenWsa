@@ -12,6 +12,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 talkback_apk="$here/apks/android-accessibility-suite.apk"
 tts_apk="$here/apks/espeak.apk"
+tts_bridge_apk="$here/apks/openwsa-tts-engine.apk"
 
 usage() {
     cat >&2 <<'EOF'
@@ -87,6 +88,14 @@ install -d -m 0755 -o 0 -g 0 "$mnt/system/app/OpenWsaA11ySuite"
 install -m 0644 -o 0 -g 0 "$talkback_apk" "$mnt/system/app/OpenWsaA11ySuite/android-accessibility-suite.apk"
 install -d -m 0755 -o 0 -g 0 "$mnt/system/app/OpenWsaTtsEspeak"
 install -m 0644 -o 0 -g 0 "$tts_apk" "$mnt/system/app/OpenWsaTtsEspeak/espeak.apk"
+if [ -f "$tts_bridge_apk" ]; then
+    install -d -m 0755 -o 0 -g 0 "$mnt/system/app/OpenWsaTtsBridge"
+    install -m 0644 -o 0 -g 0 "$tts_bridge_apk" "$mnt/system/app/OpenWsaTtsBridge/openwsa-tts-engine.apk"
+    label_file "$mnt/system/app/OpenWsaTtsBridge"
+    label_file "$mnt/system/app/OpenWsaTtsBridge/openwsa-tts-engine.apk"
+else
+    echo "  提示：未找到 openwsa-tts-engine.apk（先跑 build_tts_engine.sh），本次只带 eSpeak" >&2
+fi
 label_file "$mnt/system/app/OpenWsaA11ySuite"
 label_file "$mnt/system/app/OpenWsaA11ySuite/android-accessibility-suite.apk"
 label_file "$mnt/system/app/OpenWsaTtsEspeak"

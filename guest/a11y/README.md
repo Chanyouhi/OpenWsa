@@ -14,11 +14,39 @@
 | 组件 | 包名 | 版本 | 来源 / 签名 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | Android Accessibility Suite（TalkBack） | `com.google.android.marvin.talkback` | 17.1.0.1003738110 | Google 原始签名（v3 + Source Stamp，`CN=Google Eyes-Free Project`） | 只带 `x86_64` 原生库，正好匹配 OpenWsa 客机；无障碍服务组件 `com.google.android.marvin.talkback/.TalkBackService` |
-| eSpeak（Android TTS 引擎） | `com.reecedunn.espeak` | 1.52.0 (versionCode 22) | F-Droid 签名（GPL-3.0 开源） | 离线、10 MB、含 `x86_64` 原生库，内置 `cmn`（普通话）与 `yue`（粤语）词典；TTS 服务组件 `com.reecedunn.espeak/.TtsService` |
+| OpenWsa 语音桥（本项目自写的 TTS 引擎） | `org.openwsa.tts` | 1.0（`build_tts_engine.sh` 现场构建） | 自签（一次性密钥，装在自家客机） | 客机里不合成音频，只把 Android 真正发起的朗读经 SystemUI 桥接交给宿主，由 **Tolk** 用你正在用的阅读器语音念出来（NVDA / JAWS / SAPI），与官方 WSA「TalkBack 走 Windows 声音」同一思路 |
+| eSpeak（离线兜底 TTS 引擎） | `com.reecedunn.espeak` | 1.52.0 (versionCode 22) | F-Droid 签名（GPL-3.0 开源） | 离线、10 MB、含 `x86_64` 原生库，内置 `cmn`（普通话）与 `yue`（粤语）词典；TTS 服务组件 `com.reecedunn.espeak/.TtsService` |
 
 TalkBack APK 取自 Aptoide 的 Google 原始签名包（`apksigner verify --print-certs` 可复核）；eSpeak 直接取自 F-Droid 官方仓库。两者 SHA-256 在 `fetch_apks.sh` 里固定，下载后校验。
 
 > 为什么不用 Google TTS：Google TTS 只随 Play 商店 / GMS 分发，镜像站上的 `com.google.android.tts` 多为重打包（本次实测拿到的那份签名是 AOSP 测试密钥、还塞了 `com.ex520ample.aptoide.MainActivity`），且它的中文音库要联网从 Google 服务器下载，在国内网络下基本不可用。eSpeak 完全离线、开源可复现，先把「能用」坐实；要更好听的中文语音，按下面「换语音引擎」一节替换即可。
+
+## 语音怎么出声（和官方 WSA 的对应关系）
+
+官方 WSA 的屏幕阅读器就是 Google TalkBack，但它**不用 Android 的 TTS 引擎**：TalkBack 绑的是微软 UserApp 里的语音服务，文本经 vsock 转给 Windows，用 Windows 的声音念出来（所以第三方引擎选了也没用，句间还有爆音）。
+
+本项目的等价做法，但把"Windows 的声音"换成**你正在用的那个阅读器**：
+
+```
+TalkBack（或任何 App 调 TextToSpeech）
+   └─ org.openwsa.tts（客机，纯 Java，不合成音频）
+        └─ 广播 org.openwsa.tts.SAY
+             └─ OpenWsaSysUiBridge 转成 "TTS_SAY <base64>" 桥接行
+                  └─ WsaClient：Tolk_Output(text)  →  NVDA / JAWS / SuperNova / SAPI
+```
+
+关键点：
+
+- **只有 Android 真的调用 TTS 时才说**：没有朗读请求就没有任何输出，不会去抢话。
+- 说完一句由 TalkBack 自己发 `TTS_STOP`（对应 `onStop`），宿主 `Tolk_Silence()`；队列是"追加"而不是"打断"。
+- **需要 `Tolk.dll`（x64）放在 `WsaClient.exe` 旁边**（也接受 `Tolk\Tolk.dll`、`tools\Tolk.dll`）。找不到时只记一行日志，不影响其它功能（Android 侧还有 eSpeak 兜底）。
+- `Tolk_TrySAPI(true)`：没跑阅读器时回落到 SAPI 声音，不至于彻底没声音。
+
+构建语音桥 APK（需要 Android SDK + JDK 17）：
+
+```bash
+cd guest/a11y && ./build_tts_engine.sh     # 产物：apks/openwsa-tts-engine.apk
+```
 
 ## 安装（两条路，任选一条）
 
@@ -64,6 +92,18 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 ```
 
 打开 Windows 屏幕阅读器（Narrator 或 NVDA）后，Android 应用窗口应能听到 TalkBack 朗读；关掉 Windows 阅读器则同步停用。
+
+## 开关：和 WSA 一样走系统 API，而不是只写设置
+
+官方 WSA 的 Win+Ctrl+T 是交给 SystemApp 去开/关 TalkBack 的 `AccessibilityService`，不是让用户改 `Settings.Secure`。本项目对齐这一点：
+
+1. 首选 `AccessibilityManager#setAccessibilityServiceEnabled(ComponentName, boolean)`（Android 14+ 的系统 API，反射调用；SystemUI 是系统 uid，签名权限在位）。
+2. 反射不到时退回 `IAccessibilityManager#setAccessibilityServiceEnabled(component, enabled, userId)`（`AccessibilityManager.mService`）。
+3. 都不可用时才退回"只写 `Settings.Secure`"的旧路径，并把结果写进日志与 `A11Y_STATUS` 的 `FRAMEWORK=` / `BINDER=` 字段。
+
+另外认**两个** TalkBack 包名：`com.google.android.accessibility.talkback`（AOSP/product，WSA 用的就是这个）和 `com.google.android.marvin.talkback`（Play 商店版）。
+
+**热键**：宿主注册 `Win + Ctrl + T`（与 WSA 相同），切换 `ScreenReaderEnabled` 并给客机发 `SCREEN_READER 0/1`；被别的程序占用时只记日志。
 
 ## 键盘与指针
 

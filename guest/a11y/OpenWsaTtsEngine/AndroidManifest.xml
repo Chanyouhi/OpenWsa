@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OpenWsa 语音桥（Android TTS 引擎）
+  只做一件事：把 Android 里真正发起的一次朗读（TalkBack / 任意 App 的 TTS 调用）
+  转成一条广播交给 SystemUI，再由 SystemUI 通过宿主桥接通道交给 Windows 侧用
+  Tolk（NVDA / JAWS / SAPI）念出来。客机里不合成任何音频。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.openwsa.tts"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+
+    <application
+        android:allowBackup="false"
+        android:label="OpenWsa 语音桥">
+
+        <service
+            android:name="org.openwsa.tts.OpenWsaTtsService"
+            android:exported="true"
+            android:label="OpenWsa 语音桥">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
