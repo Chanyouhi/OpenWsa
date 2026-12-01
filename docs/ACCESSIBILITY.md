@@ -1,0 +1,69 @@
+# 无障碍与屏幕阅读器（TalkBack）
+
+本文记录 OpenWsa 如何提供与官方 Windows Subsystem for Android 等价的「Android 侧屏幕阅读器」能力：**Windows 屏幕阅读器一开，Android 里的 TalkBack 就起来说话；一关，Android 侧同步静音并停用。**
+
+## 1. 审计：改造前的状态
+
+仓库里原本只有「状态同步」，没有阅读器本身：
+
+| 位置 | 原行为 |
+| :--- | :--- |
+| `src/Client/ClientSysUiBridge.cpp`（`QueryWindowsScreenReader`、`WatcherLoop`） | 用 `SystemParametersInfoW(SPI_GETSCREENREADER)` + `Software\Microsoft\Narrator\NoRoam` 注册表检测 Windows 阅读器，状态变化向客机发 `SCREEN_READER 0/1` |
+| `src/Backend/SystemUiHostBridge.cpp` | 设置界面的同类实现（另有 Narrator 注册表变更通知） |
+| `OpenWsaSystemUI/.../OpenWsaSysUiBridge.java`（`setScreenReader`） | 只写 `Settings.Secure.ACCESSIBILITY_ENABLED` / `ENABLED_ACCESSIBILITY_SERVICES` / `TOUCH_EXPLORATION_ENABLED`，且只收录 `getInstalledAccessibilityServiceList()` 里 `FEEDBACK_SPOKEN` 的已装服务 |
+
+问题在于：**裸 AOSP 镜像里既没有无障碍服务，也没有 TTS 引擎**。于是 `ENABLED_ACCESSIBILITY_SERVICES` 永远是空串，`ACCESSIBILITY_ENABLED=1` 只是个没有消费者的开关，TalkBack 无从谈起。官方 WSA 之所以「早就有」，是因为它带 GMS 分发渠道，用户能从 Play 商店装 Android Accessibility Suite 与 Google 语音服务。
+
+## 2. 方案
+
+三个层次，缺一层就退化成空转：
+
+```
+Windows 阅读器状态            WsaClient.exe (宿主)                 客机 SystemUI                     客机运行时
+Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenWsaSysUiBridge      ──►  TalkBack + TTS 引擎
+ SPI_GETSCREENREADER           WatcherLoop 每秒轮询           setScreenReader(true)         从 Settings.Secure
+ 注册表 KeyNotify               发 "SCREEN_READER 1"            写 Secure 设置 + 选引擎        读取启用状态
+```
+
+1. **宿主同步（已有，未改）**：`ClientSysUiBridge` 是常驻进程，跟 `OpenWsaSettings.exe` 是否打开无关，所以阅读器状态在整个会话内持续有效。
+2. **客机启用逻辑（本次修改）**：`OpenWsaSysUiBridge.setScreenReader` 重写为「真正让阅读器跑起来」。
+3. **客机组件（本次新增，见 `guest/a11y/`）**：Google 官方 TalkBack（`com.google.android.marvin.talkback` 17.1.0，x86_64）+ eSpeak TTS 引擎（`com.reecedunn.espeak` 1.52.0，含 `cmn`/`yue`，离线）。
+
+### 2.1 `setScreenReader` 的改动
+
+- **强制收录 TalkBack**：`com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService`。只看 `FEEDBACK_SPOKEN` 不够——服务信息在部分机型/版本上不带该标志，会导致「装了但开不了」。
+- **保留既有服务**：先读当前 `enabled_accessibility_services`，做并集（启用）或差集（停用），不覆盖用户自己开的服务（例如 WSA 遗留的 `InputAccessibilityService` 仍然显式排除）。
+- **补上 TTS 引擎**：`syncDefaultTtsEngine()` 先看当前默认引擎是否仍然安装；否则按 `com.google.android.tts` → `com.reecedunn.espeak` → 其它已装引擎的顺序选一个，并写 `tts_default_synth`；同时按系统 locale 写 `tts_default_lang/country/variant/locale`（ISO-3 形式），保证 TalkBack 一说话就是当前语言。
+- **返回值可诊断**：`OK SCREEN_READER=1 TALKBACK=1 SERVICES=1 TTS=com.reecedunn.espeak`，宿主日志里能直接看出是哪一环缺了。
+- **新命令 `A11Y_STATUS`**：回一行 `A11Y {...}` JSON，包含 `talkback`、已装会说话服务列表、已装 TTS 引擎、当前默认引擎、`accessibility_enabled` 与 `touch_exploration_enabled`。方便 `adb` 之外的通道（宿主桥）随时体检。
+
+对应代码：`OpenWsaSystemUI/com/android/systemui/openwsa/OpenWsaSysUiBridge.java`
+（`A11Y_TALKBACK_*` 常量、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`setScreenReader`、`buildA11yStatusLine`，以及命令分发里的 `A11Y_STATUS` 分支）。
+
+### 2.2 为什么宿主不用改
+
+宿主本来就是权威方（Windows 阅读器是否在跑），协议也是现成的单行文本。新增的 `A11Y` 行宿主不解析也不会出错（`HandleIncomingLine` 按前缀分发，未知前缀直接忽略）。如果以后想在 OpenWsa 设置里做「Android 朗读」独立开关，只需要在 `ClientSysUiBridge` 里加一个 LocalSettings 键作为 `lastSr = winSr || forced` 的旁路，仍不必改协议。
+
+## 3. 键盘与指针
+
+- `OpenWsaInputHandler` 已把 VK `0x09`（Tab）映射为 `KEYCODE_TAB`，方向键映射为 `KEYCODE_DPAD_LEFT/UP/RIGHT/DOWN`，因此 TalkBack 的键盘导航（Tab/方向键移动无障碍焦点、Enter 激活）无需额外改动即成立。
+- 鼠标指针沿同一条注入通道进入 Android；开启触摸探索后「单击聚焦朗读、双击激活」与真机一致。
+
+## 4. 安装与验证
+
+见 `guest/a11y/README.md`（`fetch_apks.sh` → `install_screen_reader.ps1` 或 `bundle_into_system_vhdx.sh`）。核心验证命令：
+
+```powershell
+adb -s 127.0.0.1:58526 shell settings get secure enabled_accessibility_services
+adb -s 127.0.0.1:58526 shell settings get secure tts_default_synth
+adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
+```
+
+## 5. 边界与风险
+
+- **不要把 TalkBack 放进 `/system/priv-app/`**：Android 9+ 会校验 privapp 权限白名单，缺少 `privapp-permissions-com.google.android.marvin.talkback.xml` 时开机直接失败。放到 `/system/app` 最多是少了 `WRITE_SECURE_SETTINGS`（TalkBack 部分设置项会失效），不影响朗读与导航。
+- **SELinux**：`/system/app` 下新增文件必须打 `u:object_r:system_file:s0` 标签，否则 enforcing 下系统读不到 APK。
+- **签名来源**：TalkBack 必须是 Google 原始签名（`CN=Google Eyes-Free Project`，SHA-256 `7b5ad551…beef`）。本轮实测中，镜像站上的 `com.google.android.tts` 是重打包（AOSP 测试密钥 + 植入 `com.ex520ample.aptoide.MainActivity`），因此没有采用 Google TTS，改用开源可复现的 eSpeak。
+- **eSpeak 音质**：机器人音，能听懂但不是真人音质。镜像里出现可用网络与真实签名的 Google TTS 时，把 `tts_default_synth` 指过去即可（`setScreenReader` 会自动优先选它）。
+- **自绘 UI**：游戏、Canvas、视频等没有无障碍节点，TalkBack 只能读到窗口级别信息，与真机一致。
+- **未在真机验证**：本仓库的 C++ 宿主改动与 Java 客机改动均无 Windows/AOSP 构建环境，本轮的验证范围是：APK 签名与清单（`apksigner` / `aapt2`）、清单里的组件名、Java 语法级编译（`javac` + `android.jar`，仅隐藏 API 符号报错，与文件既有代码同源）、脚本 `bash -n` / PowerShell 语法解析。端到端听感需要一次真机开机确认。

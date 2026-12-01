@@ -1,5 +1,16 @@
 # Changelog / 更新日志
 
+## Unreleased / 未发布
+
+### Screen Reader Support (TalkBack) / 屏幕阅读器（TalkBack）
+
+- **Bare images now really have a screen reader.** The host already mirrored the Windows screen reader state (`SCREEN_READER 0/1`) but nothing on the guest ever consumed it: no spoken accessibility service and no TTS engine ship with a clean AOSP image, so the switch was a no-op.
+- Rewrote `OpenWsaSysUiBridge.setScreenReader()` (`OpenWsaSystemUI/.../OpenWsaSysUiBridge.java`): always includes `com.google.android.marvin.talkback/.TalkBackService` (no longer relies on the `FEEDBACK_SPOKEN` heuristic), merges instead of overwriting `enabled_accessibility_services` (other user services survive, the WSA keyboard bridge stays excluded), enables touch exploration, and picks/maintains a real default TTS engine (`tts_default_synth`, plus ISO-3 `tts_default_lang/country/variant/locale` from the system locale). The reply line now reports `TALKBACK=`, `SERVICES=` and `TTS=` so a missing piece is visible in host logs.
+- Added `A11Y_STATUS` bridge command returning an `A11Y {...}` JSON diagnostic: installed spoken services, installed TTS engines, current default engine, `accessibility_enabled` and `touch_exploration_enabled`.
+- Added `guest/a11y/`: pinned-download helper for Google **TalkBack 17.1.0** (`com.google.android.marvin.talkback`, genuine Google signing cert, `x86_64` natives) and **eSpeak** TTS engine (`com.reecedunn.espeak` 1.52.0, F-Droid / GPL, offline, ships `cmn` + `yue`, `x86_64` natives); an ADB installer (`install_screen_reader.ps1`) and a `system.vhdx` bundler (`bundle_into_system_vhdx.sh`, `/system/app` with proper SELinux label - deliberately **not** `/system/priv-app`, which would need a privapp whitelist and can fail boot).
+- Documented design, code map, install paths, verification commands and limits in **`docs/ACCESSIBILITY.md`** and **`guest/a11y/README.md`**.
+- Why eSpeak instead of Google TTS: the mirrored `com.google.android.tts` APK checked in this round was a repack (AOSP test key + an injected `com.ex520ample.aptoide.MainActivity`), and Google TTS voice data is fetched online. eSpeak is offline and reproducible; `tts_default_synth` can be repointed when a genuine Google TTS is available.
+
 ## v2.3.0 (2026-11-29)
 
 ### Highlights / 核心亮点

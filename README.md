@@ -40,6 +40,7 @@
   - **Windows Hello Biometrics** (Fingerprint / Face / PIN bridge)
   - **System Media Controls (SMTC)**, **1:1 Taskbar Volume Sync**, **Two-Way Airplane Mode Sync**, **Material You Accent & Dark/Light Theme Sync**, **Live Privacy Monitor**, and **Native Windows TSF IME** (`OpenWsaImeService`)
   - **Strict WFP Firewall Isolation** (blocks LAN/host access by default while keeping internet and internal bridges active; toggleable in Advanced Settings)
+  - **Screen Reader (TalkBack)**: sandboxed Google TalkBack plus an offline Android TTS engine (eSpeak, Chinese included) - automatically enabled and disabled together with the Windows screen reader (Narrator / NVDA / JAWS)
 
 ### Release Packages (`v2.3.0`)
 
@@ -110,6 +111,7 @@ See **[CONTRIBUTING.md](CONTRIBUTING.md)** to get started, or open a Discussion 
 - Full source statistics & module breakdown: **[SOURCE_INVENTORY.md](SOURCE_INVENTORY.md)** (258 files · 103,818 LOC)
 - Build instructions & adding new languages: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 - Bootloader / Recovery / `fastbootd` flashing & rollback guide: **[docs/FLASHING_AND_RECOVERY.md](docs/FLASHING_AND_RECOVERY.md)**
+- Accessibility / screen reader (TalkBack + TTS) design & install: **[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)** · **[guest/a11y](guest/a11y/README.md)**
 - Automated 7-package release matrix builder: **[scripts/build_release_matrix.py](scripts/build_release_matrix.py)**
 - **Development Workflow**: Designed, built, and verified by **[Chanyouhi](https://github.com/Chanyouhi)** with **Google Antigravity**.
 
@@ -132,6 +134,7 @@ See **[CONTRIBUTING.md](CONTRIBUTING.md)** to get started, or open a Discussion 
   - **Windows Hello 生物识别**：Android 指纹/生物验证弹窗自动桥接本机指纹 / 人脸 / PIN
   - **SMTC 系统媒体控制**、**任务栏 1:1 双向音量联动**、**飞行模式双向同步**、**Material You 主题色与深浅色跟随**、**麦克风/摄像头/定位隐私实时监测**、**Windows 原生 TSF 输入法**
   - **默认 WFP 防火墙隔离**：默认保留公网访问并阻断局域网/宿主机互访（可在高级设置中一键开关）
+  - **屏幕阅读器（TalkBack）**：内置 Google 官方 TalkBack 与离线 Android TTS 引擎（eSpeak，含中文），Windows 阅读器（Narrator / NVDA / JAWS）开关即自动启用 / 停用并朗读 Android 界面
 
 ### 发布包组合（`v2.3.0`）
 
