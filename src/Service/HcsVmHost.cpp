@@ -590,7 +590,37 @@ HRESULT HcsVmHost::CreateVm(
         wfpErr.empty() ? L"" : L" wfpErr=",
         wfpErr.c_str());
 
-    // 2. Grant VM access ACLs for kernel, initrd, and all VHDX disks
+    // 2. Auto-seed missing writable VHDX disks (userdata.vhdx / metadata.vhdx / misc.vhdx) from
+    //    install directory on brand-new machines, then grant VM access ACLs for kernel, initrd & disks.
+    std::filesystem::path installRootDir;
+    if (!kernelPath.empty()) {
+        const auto kDir = std::filesystem::path(kernelPath).parent_path();
+        installRootDir = kDir.has_parent_path() ? kDir.parent_path() : kDir;
+    }
+    auto ensureSeedDiskIfMissing = [&](const std::wstring& diskPath) {
+        if (diskPath.empty() || installRootDir.empty()) return;
+        if (GetFileAttributesW(diskPath.c_str()) != INVALID_FILE_ATTRIBUTES) return;
+        const std::filesystem::path dst(diskPath);
+        const std::filesystem::path seed = installRootDir / dst.filename();
+        std::error_code ec;
+        if (!std::filesystem::exists(seed, ec)) return;
+        if (dst.has_parent_path()) {
+            std::filesystem::create_directories(dst.parent_path(), ec);
+        }
+        if (CopyFileW(seed.c_str(), dst.c_str(), TRUE)) {
+            LogServiceMessage(
+                L"[HcsVmHost] Auto-seeded missing disk %ls from %ls",
+                dst.c_str(),
+                seed.c_str());
+        } else {
+            LogServiceMessage(
+                L"[HcsVmHost] Warning: failed to auto-seed %ls from %ls err=%lu",
+                dst.c_str(),
+                seed.c_str(),
+                GetLastError());
+        }
+    };
+
     auto grantAccess = [&](const std::wstring& path) {
         if (path.empty()) return;
         const HRESULT hrGrant = hcs_.GrantVmAccess(vm->vmIdStr.c_str(), path.c_str());
@@ -607,6 +637,7 @@ HRESULT HcsVmHost::CreateVm(
     grantAccess(initRdPath);
     for (uint32_t i = 0; i < options->diskCount; ++i) {
         if (options->disks[i].hostPath) {
+            ensureSeedDiskIfMissing(options->disks[i].hostPath);
             grantAccess(options->disks[i].hostPath);
         }
     }
@@ -698,22 +729,44 @@ HRESULT HcsVmHost::CreateVm(
         spec.hvSocketServices.push_back(std::move(svc));
     }
 
-    const std::wstring createJson = HcsJsonBuilder::BuildCreateSystemJson(spec);
-    WriteUtf8TextFile(kHcsConfigDumpPath, createJson, false);
-
     // 5. HcsCreateComputeSystem (securityDescriptor = nullptr, matching wslcore.dll;
     //    caller's userToken is passed via HcsModifyComputeSystem's `identity` param for FlexibleIov!)
-    HCS_OPERATION createOp = hcs_.CreateOperation(nullptr, nullptr);
-    if (!createOp) {
-        CleanupVmInstance(vm, false);
-        return E_OUTOFMEMORY;
-    }
+    //    If Hyper-V rejects optional memory/MMIO hints with ERROR_HV_INVALID_PARAMETER (0xC0350005),
+    //    automatically retry once using minimal universal compatibility JSON.
+    auto tryCreateComputeSystem = [&](const HcsCreateVmSpec& s, std::wstring& outDoc) -> HRESULT {
+        const std::wstring json = HcsJsonBuilder::BuildCreateSystemJson(s);
+        WriteUtf8TextFile(kHcsConfigDumpPath, json, false);
+        HCS_OPERATION op = hcs_.CreateOperation(nullptr, nullptr);
+        if (!op) {
+            return E_OUTOFMEMORY;
+        }
+        outDoc.clear();
+        HRESULT h = hcs_.CreateComputeSystem(vm->vmIdStr.c_str(), json.c_str(), op, nullptr, &vm->systemHandle);
+        if (SUCCEEDED(h)) {
+            h = WaitOperation(op, 30000, &outDoc);
+        }
+        hcs_.CloseOperation(op);
+        return h;
+    };
+
     std::wstring opDoc;
-    hr = hcs_.CreateComputeSystem(vm->vmIdStr.c_str(), createJson.c_str(), createOp, nullptr, &vm->systemHandle);
-    if (SUCCEEDED(hr)) {
-        hr = WaitOperation(createOp, 30000, &opDoc);
+    hr = tryCreateComputeSystem(spec, opDoc);
+    if ((FAILED(hr) || !vm->systemHandle) &&
+        (hr == static_cast<HRESULT>(0xC0350005L) || hr == E_INVALIDARG ||
+         opDoc.find(L"0xC0350005") != std::wstring::npos ||
+         opDoc.find(L"c0350005") != std::wstring::npos)) {
+        LogServiceMessage(
+            L"[HcsVmHost] HcsCreateComputeSystem rejected parameters (hr=0x%08lX); retrying in universal compatibility mode...",
+            static_cast<unsigned long>(hr));
+        if (vm->systemHandle) {
+            hcs_.CloseComputeSystem(vm->systemHandle);
+            vm->systemHandle = nullptr;
+        }
+        spec.minimalCompatibilityMode = true;
+        spec.highMmioBaseMb = 0;
+        spec.highMmioGapMb = 0;
+        hr = tryCreateComputeSystem(spec, opDoc);
     }
-    hcs_.CloseOperation(createOp);
     if (FAILED(hr) || !vm->systemHandle) {
         LogServiceMessage(
             L"[HcsVmHost] HcsCreateComputeSystem failed hr=0x%08lX doc=%ls",

@@ -140,12 +140,19 @@ std::wstring HcsJsonBuilder::BuildCreateSystemJson(const HcsCreateVmSpec& spec) 
     j += L"\"SizeInMB\":" + std::to_wstring(spec.memorySizeMb);
     j += L",\"AllowOvercommit\":true";
     j += L",\"BackingPageSize\":\"Small\"";
-    j += L",\"FaultClusterSizeShift\":4";
-    j += L",\"DirectMapFaultClusterSizeShift\":4";
-    j += L",\"EnableColdDiscardHint\":true";
-    j += L",\"EnableDeferredCommit\":true";
-    j += L",\"HighMmioBaseInMB\":" + std::to_wstring(spec.highMmioBaseMb);
-    j += L",\"HighMmioGapInMB\":" + std::to_wstring(spec.highMmioGapMb);
+    if (!spec.minimalCompatibilityMode) {
+        j += L",\"FaultClusterSizeShift\":4";
+        j += L",\"DirectMapFaultClusterSizeShift\":4";
+        j += L",\"EnableColdDiscardHint\":true";
+        j += L",\"EnableDeferredCommit\":true";
+    }
+    if (spec.highMmioBaseMb > 0 && spec.highMmioGapMb > 0) {
+        const uint64_t safeBaseMb = (std::max)(
+            spec.highMmioBaseMb,
+            static_cast<uint64_t>(spec.memorySizeMb) + 4096ULL);
+        j += L",\"HighMmioBaseInMB\":" + std::to_wstring(safeBaseMb);
+        j += L",\"HighMmioGapInMB\":" + std::to_wstring(spec.highMmioGapMb);
+    }
     if (!spec.hostingProcessNameSuffix.empty()) {
         j += L",\"HostingProcessNameSuffix\":\"";
         j += EscapeJsonString(spec.hostingProcessNameSuffix);
@@ -153,7 +160,10 @@ std::wstring HcsJsonBuilder::BuildCreateSystemJson(const HcsCreateVmSpec& spec) 
     }
     j += L"},\"Processor\":{";
     j += L"\"Count\":" + std::to_wstring(spec.processorCount);
-    j += L",\"EnablePerfmonPmu\":true,\"EnablePerfmonLbr\":true}}";
+    if (spec.enablePerfmon && !spec.minimalCompatibilityMode) {
+        j += L",\"EnablePerfmonPmu\":true,\"EnablePerfmonLbr\":true";
+    }
+    j += L"}}";
 
     // Devices
     j += L",\"Devices\":{";

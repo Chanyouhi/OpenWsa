@@ -81,14 +81,26 @@ if (-not (Test-Path $unlockKey)) { New-Item -Path $unlockKey -Force | Out-Null }
 Set-ItemProperty -Path $unlockKey -Name "AllowAllTrustedApps" -Type DWord -Value 1
 Set-ItemProperty -Path $unlockKey -Name "AllowDevelopmentWithoutDevLicense" -Type DWord -Value 1
 
-# 3. Register MSIX package from extracted folder
+# 3. Register MSIX package from extracted folder & seed LocalCache VHDX files if missing
 $manifest = Join-Path $root "AppxManifest.xml"
 if (-not (Test-Path $manifest)) {
     throw "AppxManifest.xml not found in $root"
 }
-Write-Host "[3/4] Registering OpenWsa package..."
+Write-Host "[3/4] Registering OpenWsa package & seeding LocalCache..."
 Add-AppxPackage -Register $manifest -ForceApplicationShutdown
 $pkg = Get-AppxPackage -Name "OpenWsa.AndroidSubsystem" -ErrorAction SilentlyContinue
+if ($pkg) {
+    $localCache = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache"
+    New-Item -ItemType Directory -Force -Path $localCache,(Join-Path $localCache "SharedTemp") | Out-Null
+    foreach ($disk in @("userdata.vhdx", "metadata.vhdx")) {
+        $srcDisk = Join-Path $root $disk
+        $dstDisk = Join-Path $localCache $disk
+        if ((Test-Path $srcDisk) -and -not (Test-Path $dstDisk)) {
+            Copy-Item $srcDisk $dstDisk -Force
+            Write-Host "      Seeded $disk -> LocalCache" -ForegroundColor Cyan
+        }
+    }
+}
 Write-Host "      Package registered successfully." -ForegroundColor Green
 
 # 4. Launch OpenWsa Settings + auto-start Android Settings on first install so all Android apps & icons sync automatically!

@@ -30,6 +30,8 @@ struct HcsCreateVmSpec {
     std::vector<HcsHvSocketServiceEntry> hvSocketServices;
     bool enablePlan9 = true;
     bool enableBattery = true;
+    bool enablePerfmon = false;
+    bool minimalCompatibilityMode = false;
     bool stopOnReset = true;
     bool shouldTerminateOnLastHandleClosed = true;
 };
