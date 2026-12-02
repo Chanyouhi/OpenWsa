@@ -145,8 +145,10 @@ Android 的「第一次解锁」之前只有 direct-boot aware 的组件能跑�
 | :--- | :--- | :--- | :--- |
 | TalkBack（Android Accessibility Suite） | 17.1.0.1003738110（versionCode 60236136）`com.google.android.marvin.talkback` | <https://pool.apk.aptoide.com/appupdater/com-google-android-marvin-talkback-60236136-77236154-3ab893b1bb08e9b7ad742e2f9c64d160.apk>（Aptoide 上的官方包；上游 <https://github.com/google/talkback>） | SHA-256 `415167eff069ce70d50b10573f778b32da3eb84e0588923920fbef4f9c36fe5a`；签名者 `CN=Google Eyes-Free Project`（证书 SHA-256 `7b5ad551…beef`），只带 `x86_64` 原生库 |
 | eSpeak（离线 TTS 兜底） | 1.52.0（versionCode 22）`com.reecedunn.espeak` | <https://f-droid.org/repo/com.reecedunn.espeak_22.apk>（F-Droid 官方仓库；上游 <https://github.com/espeak-ng/espeak-ng>） | SHA-256 `0a7822fec54d7f7ae759ffedc9afeaa77f809587b171fb2101998787821ec790`；F-Droid 签名，含 `x86_64` 与 `cmn` / `yue` |
-| Tolk | 滚动发布（`release-build`） | <https://github.com/boz700908/tolk/releases/latest/download/tolk.zip>（Tolk 的 LGPL fork，上游 <https://github.com/dkager/tolk>） | **不钉哈希**：该 release 每次构建覆盖，钉死只会假报警；`prepare_tolk.sh` 把 URL、抓取时间与文件清单写进 `tolk/SOURCE.txt`；只取 `x64/Release/` 下的 `.dll`/`.conf`/`.ini` |
+| Tolk | 滚动发布 `release-build`（tag 指向 commit `88ee8acd`） | 滚动地址 <https://github.com/boz700908/tolk/releases/latest/download/tolk.zip>；当前版本固定地址 <https://github.com/boz700908/tolk/releases/download/release-build/tolk.zip>（标签页 <https://github.com/boz700908/tolk/releases/tag/release-build>）。LGPL fork：直接上游 <https://github.com/qt06/tolk>，原始上游 <https://github.com/dkager/tolk> | **不钉哈希**：该 release 每次构建覆盖，钉死只会假报警；`prepare_tolk.sh` 把 URL、抓取时间与文件清单写进 `tolk/SOURCE.txt`；只取 `x64/Release/` 下的 `.dll`/`.conf`/`.ini` |
 | OpenWsa 语音桥 APK | 1.0 `org.openwsa.tts` | 本仓库源码 `guest/a11y/OpenWsaTtsEngine/`，由 `build_tts_engine.sh` 现场构建 | 用项目 `openwsa_platform.jks` 签名（aapt2 + javac + d8 + apksigner） |
+
+Tolk 本次抓取的观察值（仅记录，不作为校验）：`tolk.zip` 27,516,973 字节，SHA-256 `c41be177662b05bf98bb18da96e702505759aecdb5e11bd49172ea60c20d5de5`，资产更新时间 `2026-10-05T05:59:38Z`。需要可复现的构建时，用上面的「当前版本固定地址」而不是 `latest`。
 
 > Google TTS 未采用：它的中文音库需要联网从 Google 获取，而镜像站上的 `com.google.android.tts`
 > 在评估时实测为重打包（AOSP 测试密钥 + 注入的 `com.ex520ample.aptoide.MainActivity`）。

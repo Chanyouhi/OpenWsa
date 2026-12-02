@@ -4,9 +4,12 @@
 #   ./prepare_tolk.sh            # 下载并解到 ./tolk/x64/
 #   ./prepare_tolk.sh --force    # 强制重新下载
 #
-# 故意不做哈希校验：这份 Tolk 是滚动发布，release 资产每次构建都会被覆盖，
-# 固定 SHA-256 只会天天报错。来源固定为你自己的仓库的 latest 发布：
+# 故意不做哈希校验：这份 Tolk 是滚动发布（tag release-build 被反复覆盖），
+# 固定 SHA-256 只会天天报错。来源固定为 Tolk 的 LGPL fork（直接上游 qt06/tolk，
+# 原始上游 dkager/tolk）的 latest 发布：
 #   https://github.com/boz700908/tolk/releases/latest/download/tolk.zip
+# 需要可复现的构建时改用当前版本的固定地址：
+#   https://github.com/boz700908/tolk/releases/download/release-build/tolk.zip
 # 下载后会写 ./tolk/SOURCE.txt 记录来源 URL、时间与文件清单，便于回溯。
 set -euo pipefail
 

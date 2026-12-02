@@ -34,7 +34,7 @@ The following independent open-source components are distributed in prebuilt Rel
 | **Linux 6.6 LTS Kernel** (`Tools/kernel`, built with [`kernel/openwsa_x86_64.fragment`](kernel/openwsa_x86_64.fragment)) | **GPL-2.0-only** | https://www.kernel.org/ & https://android.googlesource.com/kernel/common |
 | **Magisk v31.1** (included ONLY in `Magisk`, `GMS-Magisk`, and `Boot-Tools` archives) | **GPL-3.0-only** | https://github.com/topjohnwu/Magisk |
 | **eSpeak NG Android** (`com.reecedunn.espeak` 1.52.0, offline TTS fallback; guest-only, APK unmodified from F-Droid) | **GPL-3.0-only** | https://github.com/espeak-ng/espeak-ng |
-| **Tolk** (`Tolk.dll` + reader bridges, loaded at runtime by `WsaClient` for Android speech output) | **LGPL-3.0-only** | https://github.com/boz700908/tolk (fork of https://github.com/dkager/tolk) |
+| **Tolk** (`Tolk.dll` + reader bridges, loaded at runtime by `WsaClient` for Android speech output) | **LGPL-3.0-only** | https://github.com/boz700908/tolk (fork of https://github.com/qt06/tolk, which forks https://github.com/dkager/tolk; release tag https://github.com/boz700908/tolk/releases/tag/release-build) |
 
 - **Source Availability / 源码获取**: Our kernel configuration fragment is published directly in [`kernel/openwsa_x86_64.fragment`](kernel/openwsa_x86_64.fragment). Magisk v31.1 is used unmodified from official upstream releases (`topjohnwu/Magisk`).
 - **No Relicensing / 不改变原协议**: Nothing in this repository restricts any rights granted to you under GPLv2 or GPLv3 for those components.
