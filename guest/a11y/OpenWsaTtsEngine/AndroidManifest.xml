@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  OpenWsa 语音桥（Android TTS 引擎）
-  只做一件事：把 Android 里真正发起的一次朗读（TalkBack / 任意 App 的 TTS 调用）
-  转成一条广播交给 SystemUI，再由 SystemUI 通过宿主桥接通道交给 Windows 侧用
-  Tolk（NVDA / JAWS / SAPI）念出来。客机里不合成任何音频。
+  OpenWsa speech bridge (Android TTS engine).
+  It does one thing: turn each utterance Android really asks for (TalkBack or any app calling
+  TextToSpeech) into a broadcast for SystemUI, which forwards it over the host bridge so
+  Windows speaks it through Tolk (NVDA / JAWS / SAPI). No audio is synthesized in the guest.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.openwsa.tts"

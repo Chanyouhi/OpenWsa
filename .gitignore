@@ -48,3 +48,12 @@ README_PRIVATE_KEY.txt
 
 # apksigner detached signatures
 *.idsig
+
+# Fetched screen-reader / speech payloads and the throwaway signing key (rebuilt by scripts)
+guest/a11y/tolk/
+guest/a11y/apks/
+guest/a11y/.keys/
+
+# Python bytecode
+__pycache__/
+*.pyc

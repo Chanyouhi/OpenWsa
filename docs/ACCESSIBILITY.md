@@ -40,6 +40,7 @@ Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenW
 对应代码：`OpenWsaSystemUI/com/android/systemui/openwsa/OpenWsaSysUiBridge.java`
 （`A11Y_TALKBACK_PKGS`、`OPENWSA_TTS_*`、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`talkBackComponents`、`setServiceEnabledViaFramework`、`setServiceEnabledViaBinder`、`enabledAccessibilityServices`、`setScreenReader`、`buildA11yStatusLine`、`registerTtsRelay`、`relayTtsSay`，以及命令分发里的 `A11Y_STATUS` 分支）。
 宿主侧：`src/Client/ClientSysUiBridge.cpp`（`EnsureTolkLoaded` / `SpeakWithTolk` / `SilenceTolk` / `HandleTtsSay` / `HotkeyLoop`，以及 `HandleIncomingLine` 里的 `TTS_SAY`、`TTS_STOP`）。
+脚本侧：`guest/a11y/fetch_tolk.sh`（下载滚动发布）、`guest/a11y/install_tolk.ps1`（落位到 `Tolk\`）、`scripts/build_release_matrix.py`（`collect_tolk_files()` 打进发布包）。
 
 ### 2.2 为什么宿主不用改
 
@@ -62,6 +63,8 @@ WSA 已停止支持，但它当年的实现有据可查：
 | 开关 | SystemApp 调无障碍服务开关 + Win+Ctrl+T | SystemUI 反射 `AccessibilityManager#setAccessibilityServiceEnabled`（失败退 Binder / 设置），宿主注册 Win+Ctrl+T |
 | 语音 | UserApp TTS → Windows 声音 | `org.openwsa.tts` 语音桥 → **Tolk**（NVDA / JAWS / SuperNova / SAPI），只在该朗读真被调用时出声 |
 | 离线兜底 | 无 | eSpeak（客机本地合成，走既有 48 kHz vsock 音频通道） |
+
+Tolk 运行文件来自 **`boz700908/tolk` 的滚动发布**（`release-build` 每次覆盖 `tolk.zip`），因此 `guest/a11y/fetch_tolk.sh` **不做哈希校验**，只固定来源 URL，并把抓取时间与文件清单写进 `guest/a11y/tolk/SOURCE.txt`；`guest/a11y/install_tolk.ps1` 把它放到 `<WsaClient.exe 目录>\Tolk\`，`scripts/build_release_matrix.py` 出包时自动带上 `WsaClient\Tolk\*`。
 
 语音桥的链路：`TextToSpeechService.onSynthesizeText` → 广播 `org.openwsa.tts.SAY` → `OpenWsaSysUiBridge` 转 `TTS_SAY <base64> [locale]` → `ClientSysUiBridge::HandleTtsSay` → `Tolk_Output`。`onStop` 对应 `TTS_STOP` → `Tolk_Silence`。宿主懒加载 `Tolk.dll`（放在 `WsaClient.exe` 旁边，x64），找不到只记日志。
 

@@ -6,7 +6,7 @@
 #
 # 需要：Android SDK（aapt2 / d8 / apksigner / android.jar）、JDK 17+、keytool。
 # SDK 路径按环境变量 ANDROID_SDK_ROOT / ANDROID_HOME，或 /root/Android/Sdk 自动探测。
-# 签名用一次性自签密钥（默认放在 ~/.openwsa-a11y/，不进仓库），因为它只是装进自己的客机。
+# 签名用一次性自签密钥，默认放 guest/a11y/.keys/（已在 .gitignore 里），因为它只是装进自己的客机。
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -83,7 +83,7 @@ PY
 
 # --- 5. 签名 ---------------------------------------------------------------
 echo "==> [5/5] 签名"
-keystore_dir="${OPENWSA_A11Y_KEYSTORE_DIR:-$HOME/.openwsa-a11y}"
+keystore_dir="${OPENWSA_A11Y_KEYSTORE_DIR:-$here/.keys}"
 keystore="$keystore_dir/openwsa-a11y.jks"
 storepass="openwsa-a11y"
 mkdir -p "$keystore_dir"

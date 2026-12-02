@@ -987,7 +987,6 @@ void ClientSysUiBridge::HotkeyLoop() noexcept {
         hotkeyThreadId_.store(0, std::memory_order_release);
         return;
     }
-    hotkeyActive_.store(true, std::memory_order_release);
     LogClientMessage(L"ClientSysUiBridge: Win+Ctrl+T toggles the Android screen reader");
 
     MSG msg{};
@@ -1000,7 +999,6 @@ void ClientSysUiBridge::HotkeyLoop() noexcept {
         }
     }
     UnregisterHotKey(nullptr, kHotkeyId);
-    hotkeyActive_.store(false, std::memory_order_release);
     hotkeyThreadId_.store(0, std::memory_order_release);
 }
 

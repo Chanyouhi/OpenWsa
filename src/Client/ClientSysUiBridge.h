@@ -79,14 +79,12 @@ public:
     void UnloadTolk() noexcept;
 
 private:
-    bool EnsureTolkLoaded() noexcept;
-    void HandleTtsSay(std::string const& line) noexcept;
-    void HotkeyLoop() noexcept;
-
-private:
     void WorkerLoop() noexcept;
     void WatcherLoop() noexcept;
     void RunPipeSession() noexcept;
+    bool EnsureTolkLoaded() noexcept;
+    void HandleTtsSay(std::string const& line) noexcept;
+    void HotkeyLoop() noexcept;
     void HandleIncomingLine(const std::string& line) noexcept;
     bool SendCommand(const std::string& cmd) noexcept;
 
@@ -115,8 +113,7 @@ private:
     std::thread workerThread_;
     std::thread watcherThread_;
     std::thread hotkeyThread_;
-    std::atomic<unsigned long> hotkeyThreadId_{ 0 };
-    std::atomic<bool> hotkeyActive_{ false };
+    std::atomic<unsigned long> hotkeyThreadId_{0};
 
     struct TolkApi;
     std::mutex tolkMutex_;

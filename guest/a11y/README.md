@@ -39,13 +39,33 @@ TalkBack（或任何 App 调 TextToSpeech）
 
 - **只有 Android 真的调用 TTS 时才说**：没有朗读请求就没有任何输出，不会去抢话。
 - 说完一句由 TalkBack 自己发 `TTS_STOP`（对应 `onStop`），宿主 `Tolk_Silence()`；队列是"追加"而不是"打断"。
-- **需要 `Tolk.dll`（x64）放在 `WsaClient.exe` 旁边**（也接受 `Tolk\Tolk.dll`、`tools\Tolk.dll`）。找不到时只记一行日志，不影响其它功能（Android 侧还有 eSpeak 兜底）。
+- **需要 Tolk 运行文件（x64）在 `WsaClient.exe` 旁边的 `Tolk\` 目录**（宿主也会看 `Tolk.dll`、`tools\Tolk.dll`）。找不到时只记一行日志，不影响其它功能（Android 侧还有 eSpeak 兜底）。
 - `Tolk_TrySAPI(true)`：没跑阅读器时回落到 SAPI 声音，不至于彻底没声音。
+
+### Tolk 从哪来、放哪去
+
+Tolk 用的是**你自己的仓库 `boz700908/tolk` 的滚动发布**（`release-build`，每次构建覆盖 `tolk.zip`），所以**故意不校验哈希**，只把来源固定在：
+
+```
+https://github.com/boz700908/tolk/releases/latest/download/tolk.zip
+```
+
+```bash
+cd guest/a11y
+./fetch_tolk.sh          # 解出 x64/Release/* 到 guest/a11y/tolk/x64/（仓库内，已 gitignore）
+./install_tolk.ps1 -WsaDir 'D:\OpenWSA'   # Windows 上执行：拷到 <WsaClient.exe 所在目录>\Tolk\
+```
+
+- 只保留运行期文件（`.dll` / `.conf` / `.ini`），丢掉 `.exp` / `.lib` 链接器产物；`byctrl`、`ZDSR`、`TTSHelper`（争渡 / 保益 / 讯飞）这些中文读屏接口的 DLL 一并保留。
+- 目录形态是 `<client>\Tolk\Tolk.dll`，宿主用 `LOAD_WITH_ALTERED_SEARCH_PATH` 加载，依赖 DLL 会从这个目录解析。
+- `install_tolk.ps1` 支持 `-Uninstall`；不传 `-WsaDir` 时会从已注册的 `OpenWsa.AndroidSubsystem` 包或正在运行的 `WsaClient` 推断。
+- `fetch_tolk.sh` 会在 `guest/a11y/tolk/SOURCE.txt` 里记下来源 URL、抓取时间与文件清单，方便回溯（不含哈希）。
+- 发布打包：`scripts/build_release_matrix.py` 会自动把 `guest/a11y/tolk/x64/*` 放进每个包的 `WsaClient\Tolk\`；没抓过 Tolk 时只打一条警告，包照样能出。
 
 构建语音桥 APK（需要 Android SDK + JDK 17）：
 
 ```bash
-cd guest/a11y && ./build_tts_engine.sh     # 产物：apks/openwsa-tts-engine.apk
+cd guest/a11y && ./build_tts_engine.sh     # 产物：apks/openwsa-tts-engine.apk（自签密钥在 guest/a11y/.keys/）
 ```
 
 ## 安装（两条路，任选一条）
@@ -101,7 +121,18 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 2. 反射不到时退回 `IAccessibilityManager#setAccessibilityServiceEnabled(component, enabled, userId)`（`AccessibilityManager.mService`）。
 3. 都不可用时才退回"只写 `Settings.Secure`"的旧路径，并把结果写进日志与 `A11Y_STATUS` 的 `FRAMEWORK=` / `BINDER=` 字段。
 
-另外认**两个** TalkBack 包名：`com.google.android.accessibility.talkback`（AOSP/product，WSA 用的就是这个）和 `com.google.android.marvin.talkback`（Play 商店版）。
+另外认**两个** TalkBack 包名，顺序上**优先 WSA 当年那份 product 包**：
+
+1. `com.google.android.accessibility.talkback`（AOSP/product，官方 WSA 随镜像带的这份）；
+2. `com.google.android.marvin.talkback`（Play 商店版，`install_screen_reader.ps1` 的默认安装包）。
+
+已经装过任一份就不再装商店版；要把 WSA 镜像里那份 product TalkBack 拿来用，解出 APK 后：
+
+```powershell
+.\install_screen_reader.ps1 -TalkBackApk C:\path\to\talkback-product.apk
+```
+
+组件名按安装情况自动拼（`<pkg>/<pkg>.TalkBackService`），启用的仍是先 product 后商店。
 
 **热键**：宿主注册 `Win + Ctrl + T`（与 WSA 相同），切换 `ScreenReaderEnabled` 并给客机发 `SCREEN_READER 0/1`；被别的程序占用时只记日志。
 
@@ -118,7 +149,7 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 adb -s 127.0.0.1:58526 shell settings put secure tts_default_synth com.google.android.tts
 ```
 
-`OpenWsaSysUiBridge` 的引擎优先顺序是 `com.google.android.tts` → `com.reecedunn.espeak` → 其他已装引擎，所以装了 Google TTS 后下次开关屏幕阅读器会自动切过去。
+`OpenWsaSysUiBridge` 的引擎优先顺序是 `org.openwsa.tts`（Windows 声音，推荐）→ `com.google.android.tts` → `com.reecedunn.espeak` → 其他已装引擎；装了别的引擎后下次开关屏幕阅读器会自动按这个顺序重新挑。
 
 ## 已知限制
 

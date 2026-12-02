@@ -112,9 +112,9 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
     private android.content.BroadcastReceiver mTtsRelay;
 
     /**
-     * 语音桥接收端：客机的 Android TTS 引擎（org.openwsa.tts）每一次真正被调用的朗读都会发一条
-     * 广播过来，这里把它转发成一条 {@code TTS_SAY <base64>} 桥接行，宿主用 Tolk 念出来。
-     * 没有 TTS 调用就没有任何输出，也就不会"抢着说话"。
+     * Speech bridge receiver: every utterance Android actually asks org.openwsa.tts to speak
+     * arrives here as a broadcast and leaves as one {@code TTS_SAY <base64>} bridge line, which
+     * the host says through Tolk. No TTS call, no output - the bridge never grabs the floor.
      */
     private void registerTtsRelay() {
         if (mTtsRelay != null) {
@@ -675,7 +675,8 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
     private static final String A11Y_TALKBACK_PKG = "com.google.android.marvin.talkback";
     private static final String[] A11Y_TALKBACK_PKGS = { A11Y_TALKBACK_PKG_PRODUCT, A11Y_TALKBACK_PKG };
 
-    // OpenWsa 语音桥：客机里的 Android TTS 引擎，把朗读交给宿主的 Tolk（NVDA / JAWS / SAPI）。
+    // OpenWsa speech bridge: the guest Android TTS engine that hands utterances to Tolk
+    // (NVDA / JAWS / SAPI) on the Windows side instead of synthesizing audio here.
     private static final String OPENWSA_TTS_PKG = "org.openwsa.tts";
     private static final String OPENWSA_TTS_ACTION_SAY = "org.openwsa.tts.SAY";
     private static final String OPENWSA_TTS_ACTION_STOP = "org.openwsa.tts.STOP";

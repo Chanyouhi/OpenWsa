@@ -20,6 +20,7 @@ param(
     [switch]$SkipTalkBack,
     [switch]$SkipTts,
     [switch]$SkipTtsBridge,
+    [string]$ProductTalkBackApk = '',
     [switch]$NoEnable,
     [switch]$Uninstall
 )
@@ -29,8 +30,10 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $apkDir = Join-Path $scriptDir 'apks'
 $serial = "127.0.0.1:$Port"
 
+# TalkBack ships under two ids. The AOSP//product build (what the official WSA shipped) is
+# preferred; the Play/GMS build stays as the fallback for images that only have that one.
+$talkBackPkgs = @('com.google.android.accessibility.talkback', 'com.google.android.marvin.talkback')
 $talkBackPkg = 'com.google.android.marvin.talkback'
-$talkBackComponent = 'com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService'
 $ttsPkg = 'com.reecedunn.espeak'
 $talkBackApk = Join-Path $apkDir 'android-accessibility-suite.apk'
 $ttsApk = Join-Path $apkDir 'espeak.apk'
@@ -127,7 +130,7 @@ if ($Uninstall) {
     } catch {
         Write-Warning "Could not clear accessibility settings: $($_.Exception.Message)"
     }
-    foreach ($pkg in @($talkBackPkg, $ttsPkg, $ttsBridgePkg)) {
+    foreach ($pkg in ($talkBackPkgs + @($ttsPkg, $ttsBridgePkg))) {
         $present = (Invoke-Adb shell pm list packages $pkg) -join ''
         if ($present -match [regex]::Escape($pkg)) {
             Write-Host "  removing $pkg"
@@ -147,9 +150,33 @@ if (-not $SkipTts -and -not (Test-Path -LiteralPath $ttsApk)) {
     throw "Missing $ttsApk - run ./fetch_apks.sh on a Linux/WSL/msys box first."
 }
 
+function Get-InstalledTalkBackComponents {
+    $found = @()
+    foreach ($pkg in $talkBackPkgs) {
+        $present = ((Invoke-Adb shell pm list packages $pkg) -join '')
+        if ($present -match [regex]::Escape($pkg)) {
+            $found += ($pkg + '/' + $pkg + '.TalkBackService')
+        }
+    }
+    return $found
+}
+
 if (-not $SkipTalkBack) {
-    Write-Host "  installing TalkBack ($talkBackPkg)"
-    Invoke-Adb install -r $talkBackApk | Out-Null
+    if ($ProductTalkBackApk) {
+        if (-not (Test-Path -LiteralPath $ProductTalkBackApk)) {
+            throw "Missing product TalkBack APK: $ProductTalkBackApk"
+        }
+        Write-Host "  installing product TalkBack from $ProductTalkBackApk"
+        Invoke-Adb install -r $ProductTalkBackApk | Out-Null
+    } else {
+        $existingTalkBack = Get-InstalledTalkBackComponents
+        if ($existingTalkBack.Count -gt 0) {
+            Write-Host ("  TalkBack already installed: " + ($existingTalkBack -join ', '))
+        } else {
+            Write-Host "  installing TalkBack ($talkBackPkg)"
+            Invoke-Adb install -r $talkBackApk | Out-Null
+        }
+    }
 }
 if (-not $SkipTts) {
     Write-Host "  installing eSpeak TTS ($ttsPkg)"
@@ -175,9 +202,11 @@ $current = Get-GuestSetting -Namespace secure -Key enabled_accessibility_service
 if ($current) {
     $services += ($current -split ':' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
 }
-$talkBackInstalled = ((Invoke-Adb shell pm list packages $talkBackPkg) -join '') -match [regex]::Escape($talkBackPkg)
-if ($talkBackInstalled -and ($services -notcontains $talkBackComponent)) {
-    $services += $talkBackComponent
+$talkBackComponents = Get-InstalledTalkBackComponents
+foreach ($component in $talkBackComponents) {
+    if ($services -notcontains $component) {
+        $services += $component
+    }
 }
 if ($services.Count -eq 0) {
     throw "TalkBack is not installed and no other spoken accessibility service exists; nothing to enable."
