@@ -16,7 +16,7 @@
 | `prepare_screen_reader_apks.sh` | 下载并校验 TalkBack（Aptoide 上的 Google 原始签名包）与 eSpeak（F-Droid），产物在 `apks/` |
 | `prepare_tolk.sh` | 从本项目的 Tolk 滚动发布取 `tolk.zip`，解出 x64 运行期文件到 `tolk/x64/`（不校验哈希，见下） |
 | `build_tts_engine.sh` | 用 Android SDK 现场编译语音桥 APK（aapt2 + javac + d8 + zipalign + apksigner） |
-| `build_and_deploy_a11y.sh` | 把三份 APK 打进 `system.vhdx` 的 `/system/app`（写 SELinux 标签后重打包） |
+| `build_and_deploy_a11y.sh` | 把三份 APK 打进镜像：TalkBack → `/product/priv-app`（同官方 WSA），语音组件 → `/system_ext/app`，写好属主/SELinux 标签后重打包 |
 | `../../scripts/Install-OpenWsaScreenReader.ps1` | Windows 侧：经 adb 安装 APK、合并无障碍设置、选默认 TTS 引擎 |
 | `../../scripts/Install-OpenWsaTolk.ps1` | Windows 侧：把 Tolk 运行文件放到 `WsaClient.exe` 同级的 `Tolk\` 目录 |
 
@@ -75,16 +75,45 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Install-OpenWsaTolk.ps1 -WsaD
 powershell -ExecutionPolicy Bypass -File .\scripts\Install-OpenWsaScreenReader.ps1
 ```
 
-或者把三份 APK 打进镜像后整包分发（WSL，root + `qemu-img` / `e2fsprogs` / `attr`）：
+或者把组件打进镜像后整包分发（WSL，root + `qemu-img` / `e2fsprogs` / `attr`）：
 
 ```bash
-sudo ./build_and_deploy_a11y.sh /mnt/d/OpenWSA/system.vhdx -o /mnt/d/OpenWSA/system.a11y.vhdx
+sudo ./build_and_deploy_a11y.sh \
+    --system     /mnt/d/OpenWSA/system.vhdx \
+    --system-ext /mnt/d/OpenWSA/system_ext.vhdx \
+    --product    /mnt/d/OpenWSA/product.vhdx \
+    -o /mnt/d/OpenWSA/a11y_out
+```
+
+只给 `--system` 也能用（退化成全部放进 system，见下面的放置表）。想和官方 WSA 一样用构建密钥重签：
+
+```bash
+sudo ./build_and_deploy_a11y.sh --system ... --product ... \
+    --platform-key /path/platform.jks --platform-key-alias platform --platform-key-pass <密码>
 ```
 
 `Install-OpenWsaScreenReader.ps1` 支持 `-Uninstall`、`-NoEnable`、`-SkipTalkBack`、`-SkipTts`、
 `-SkipTtsBridge`、`-Locale <tag>`、`-ProductTalkBackApk <path>`（直接装 WSA 镜像里那份 product TalkBack）。
 `Install-OpenWsaTolk.ps1` 支持 `-Uninstall`；不传 `-WsaDir` 时从已注册的 `OpenWsa.AndroidSubsystem`
 包或正在运行的 `WsaClient` 推断。
+
+## 放置与权限
+
+`build_and_deploy_a11y.sh` 按「与官方 WSA 同位置、与仓库现有组件同权限」的规则落位：
+
+| 组件 | 分区与目录 | 权限 / 属主 / SELinux | 说明 |
+| :--- | :--- | :--- | :--- |
+| TalkBack | `<product>/priv-app/OpenWsaTalkBack/TalkBack.apk` | `0644`、`0:0`、`u:object_r:system_file:s0`；需要时自动写 `etc/permissions/privapp-permissions-<pkg>.xml` | 官方 WSA 把 TalkBack 放在 `/product`；当前 17.1.0 不请求任何签名/特权权限，所以不产生白名单文件，换成别的版本也不会漏 |
+| 语音桥 | `<system_ext>/app/OpenWsaTtsBridge/openwsa-tts-engine.apk` | 同上（普通 app，不在 priv-app） | TTS 引擎只需要 `android.intent.action.TTS_SERVICE`，不需要特权 |
+| eSpeak | `<system_ext>/app/OpenWsaTtsEspeak/espeak.apk` | 同上 | 离线兜底引擎 |
+
+回退顺序：没有 `--product` 时 TalkBack 进 `system_ext/priv-app`，再没有就进 `system/priv-app`；
+没有 `--system-ext` 时语音组件进 `system/app`。`--platform-key` 会用该密钥重签 TalkBack 与语音引擎，
+等价于 WSA 用构建密钥重签（签名级权限因此可用）。分区根目录形态不统一时（`system/` 前缀或直接
+`priv-app/`），脚本按现有目录判断，不会写错层级。
+
+ADB 安装路线（`scripts/Install-OpenWsaScreenReader.ps1`）不改镜像，APK 落在客机 `/data`，属于普通用户应用，
+没有系统特权；适合先验证，确认可用后再走镜像路线。
 
 ## 载荷来源
 
@@ -125,8 +154,8 @@ TalkBack 的键盘导航（Tab / 方向键移动无障碍焦点、回车激活�
   `Install-OpenWsaScreenReader.ps1` 手工打开）。
 - 自绘 UI（游戏、Canvas、视频）没有无障碍节点，TalkBack 只能读到窗口级信息，与真机一致。
 - Tolk 运行目录必须是 x64 且与 `WsaClient.exe` 同架构；缺 `Tolk.dll` 时语音只剩 eSpeak 兜底。
-- 本目录脚本按本仓库的镜像布局（`system.vhdx`、`/system/app`）编写，第三方 ROM 请按
-  [docs/CUSTOM_ROM_GUIDE.md](../../docs/CUSTOM_ROM_GUIDE.md) 调整挂载点。
+- 本目录脚本按本仓库的镜像布局（`system.vhdx` / `system_ext.vhdx` / `product.vhdx`，目录前缀自动判断）
+  编写；第三方 ROM 请按 [docs/CUSTOM_ROM_GUIDE.md](../../docs/CUSTOM_ROM_GUIDE.md) 核对分区与挂载点。
 
 ## 维护须知
 

@@ -62,6 +62,7 @@ WSA 已停止支持，但它当年的实现有据可查：
 | 屏幕阅读器 | Google TalkBack（product 版，重签名） | Google TalkBack（商店签名版），两个包名都认 |
 | 开关 | SystemApp 调无障碍服务开关 + Win+Ctrl+T | SystemUI 反射 `AccessibilityManager#setAccessibilityServiceEnabled`（失败退 Binder / 设置），宿主注册 Win+Ctrl+T |
 | 语音 | UserApp TTS → Windows 声音 | `org.openwsa.tts` 语音桥 → **Tolk**（NVDA / JAWS / SuperNova / SAPI），只在该朗读真被调用时出声 |
+| 落位 | TalkBack 在 `/product`，用构建密钥重签 | TalkBack 在 `<product>/priv-app`，`--platform-key` 可同样重签；语音组件在 `<system_ext>/app`，与仓库现有 system_ext 组件一致 |
 | 离线兜底 | 无 | eSpeak（客机本地合成，走既有 48 kHz vsock 音频通道） |
 
 Tolk 运行文件来自 **`boz700908/tolk` 的滚动发布**（`release-build` 每次覆盖 `tolk.zip`），因此 `guest/a11y/fetch_tolk.sh` **不做哈希校验**，只固定来源 URL，并把抓取时间与文件清单写进 `guest/a11y/tolk/SOURCE.txt`；`guest/a11y/install_tolk.ps1` 把它放到 `<WsaClient.exe 目录>\Tolk\`，`scripts/build_release_matrix.py` 出包时自动带上 `WsaClient\Tolk\*`。
@@ -85,8 +86,8 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 
 ## 5. 边界与风险
 
-- **不要把 TalkBack 放进 `/system/priv-app/`**：Android 9+ 会校验 privapp 权限白名单，缺少 `privapp-permissions-com.google.android.marvin.talkback.xml` 时开机直接失败。放到 `/system/app` 最多是少了 `WRITE_SECURE_SETTINGS`（TalkBack 部分设置项会失效），不影响朗读与导航。
-- **SELinux**：`/system/app` 下新增文件必须打 `u:object_r:system_file:s0` 标签，否则 enforcing 下系统读不到 APK。
+- **priv-app 与白名单**：`build_and_deploy_a11y.sh` 把 TalkBack 放进 `<product>/priv-app/OpenWsaTalkBack/`（与官方 WSA 的 `/product` 一致）。Android 9+ 会校验 privapp 权限白名单，`aapt2 dump permissions` 与 AOSP 签名/特权权限集合取交集后非空时脚本才写 `etc/permissions/privapp-permissions-<pkg>.xml`；TalkBack 17.1.0 一个都不请求，所以不产生该文件，换成别的构建也不会漏。
+- **SELinux**：所有新增 APK（`product`/`system_ext`/`system` 分区下的 `app`、`priv-app` 与 `etc/permissions`）都必须打 `u:object_r:system_file:s0` 标签，否则 enforcing 下系统读不到。
 - **签名来源**：TalkBack 必须是 Google 原始签名（`CN=Google Eyes-Free Project`，SHA-256 `7b5ad551…beef`）。评估时实测，镜像站上的 `com.google.android.tts` 是重打包（AOSP 测试密钥 + 植入 `com.ex520ample.aptoide.MainActivity`），因此没有采用 Google TTS，改用开源可复现的 eSpeak。
 - **eSpeak 音质**：机器人音，能听懂但不是真人音质。镜像里出现可用网络与真实签名的 Google TTS 时，把 `tts_default_synth` 指过去即可（`setScreenReader` 会自动优先选它）。
 - **自绘 UI**：游戏、Canvas、视频等没有无障碍节点，TalkBack 只能读到窗口级别信息，与真机一致。
