@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OpenWsa speech bridge (Android TTS engine).
+  It does one thing: turn each utterance Android really asks for (TalkBack or any app calling
+  TextToSpeech) into a broadcast for SystemUI, which forwards it over the host bridge so
+  Windows speaks it through Tolk (NVDA / JAWS / SAPI). No audio is synthesized in the guest.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.openwsa.tts"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+
+    <!-- Runs as a privileged system app (priv-app): needs the secure-settings write to make sure the
+         system uses this engine, which also keeps TalkBack's TTS init working before the first unlock. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- directBootAware: TalkBack binds the engine before the user's first unlock, so the service has to
+         be able to run in the locked-boot state. It touches no storage, only the bridge. -->
+    <application
+        android:allowBackup="false"
+        android:directBootAware="true"
+        android:label="OpenWsa 语音桥">
+
+        <service
+            android:name="org.openwsa.tts.OpenWsaTtsService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="OpenWsa 语音桥">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

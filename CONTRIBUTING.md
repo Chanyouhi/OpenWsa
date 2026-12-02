@@ -19,6 +19,7 @@ Thank you for your interest in contributing to **OpenWsa**! Whether you are fixi
 | `OpenWsaSystemUI/` | Java (Android 15 API 35) | `SystemUIApp.apk` — Freeform Shell WM & host bridge (`:58532`) |
 | `guest/framework/` | Java (Android 15 API 35) | `openwsa-system_server.jar` — `WsaLaunchParamsModifier` desktop windowing |
 | `guest/hals/`, `guest/tools/`, `guest/init/` | C / Android NDK | Hardware abstraction layers & `openwsa_mount_shared` (VirtioFS mounter) |
+| `guest/a11y/` | Java (Android 15 API 35) + shell / PowerShell | Screen reader & speech: TalkBack enable path, OpenWsa TTS bridge (`org.openwsa.tts`), Tolk packaging scripts |
 | `sepolicy/` | SELinux TE / CIL | Android 15 custom SELinux policies |
 
 For detailed per-module file and line counts, see [SOURCE_INVENTORY.md](SOURCE_INVENTORY.md).
@@ -62,7 +63,38 @@ Steps to add a language (e.g., `pt-BR`, `ru-RU`, `vi-VN`):
 
 ---
 
-## 4. Pull Request Guidelines / 提交规范
+## 4. Accessibility & Screen Reader / 无障碍与屏幕阅读器
+
+The Android-side screen reader is driven from both ends; keep them in sync when touching it:
+
+- **Guest enable path** — `OpenWsaSystemUI/.../OpenWsaSysUiBridge.java` toggles TalkBack through the
+  accessibility framework (`setAccessibilityServiceEnabled`, with `IAccessibilityManager` and
+  `Settings.Secure` fallbacks) and recognises both TalkBack ids:
+  `com.google.android.accessibility.talkback` (AOSP//product build, what the official WSA shipped) and
+  `com.google.android.marvin.talkback` (Play build). Add new ids to `A11Y_TALKBACK_PKGS`.
+- **Speech path** — `guest/a11y/OpenWsaTtsEngine` is a pure-Java TTS engine that synthesizes nothing:
+  an utterance becomes a broadcast, then a `TTS_SAY <base64> [locale]` bridge line, spoken by
+  `src/Client/ClientSysUiBridge.cpp` through **Tolk** (`Tolk.dll` in `<WsaClient.exe folder>\Tolk\`).
+  `onStop` maps to `TTS_STOP` -> `Tolk_Silence`. Never speak unless Android really called TTS.
+- **Scripts** — `guest/a11y/prepare_screen_reader_apks.sh` (TalkBack + eSpeak) and
+  `guest/a11y/prepare_tolk.sh` (Tolk from this project's rolling release, no hash on purpose) fetch the
+  payloads; `guest/a11y/build_tts_engine.sh` builds the bridge APK; `guest/a11y/build_and_deploy_a11y.sh`
+  patches the images (TalkBack into `<product>/priv-app`, speech components into `<system_ext>/app`, with
+  `0644 root:root`, `u:object_r:system_file:s0` and a generated privapp allowlist). TalkBack and the speech
+  bridge are privileged apps; all three APKs are re-signed with the project's `openwsa_platform.jks` (same key
+  as SystemUI/SystemApp/UserApp/RRO), and every component is `directBootAware` so the screen reader and TTS work
+  before the first unlock. Host-side installers live in `scripts/`
+  (`Install-OpenWsaScreenReader.ps1`, `Install-OpenWsaTolk.ps1`), matching the existing
+  `scripts/*.ps1` convention, while shell build/prepare scripts stay next to the component like
+  `guest/hals/`. Payloads (`tolk/`, `apks/`, `.keys/`) are git-ignored — do not commit them.
+- **Docs** — update [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) and `guest/a11y/README.md` together
+  with any protocol or preference-order change.
+- **No WinUI strings** are involved, so `--i18n-selftest` does not apply; Android-side strings stay in
+  the guest components.
+
+---
+
+## 5. Pull Request Guidelines / 提交规范
 - Keep PRs focused and well-tested (compile with `/W4` clean and zero warnings; `OpenWsaClient` builds with `/WX`).
 - Never commit private signing keys (`.pfx`, `.key`), large binary images (`.vhdx`, `.img`, `.apk`, `.pdb`), or build caches (`bin/`, `obj/`).
 - Include screenshots or logs when fixing UI, rendering, or VM lifecycle issues.

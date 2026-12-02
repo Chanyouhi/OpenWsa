@@ -21,6 +21,7 @@ Full license texts for host graphics/runtime dependencies are also bundled insid
 | **Windows App SDK / WinUI 3 / C++/WinRT** | MIT | https://github.com/microsoft/WindowsAppSDK |
 | **Android Platform Tools (`adb` / `fastboot`)** | Apache-2.0 | https://developer.android.com/tools/releases/platform-tools |
 | **Abseil / Protobuf / LZ4 / zlib / libpng / libjpeg-turbo / RapidJSON / jsoncpp / astc-encoder / stb** | Apache-2.0 / BSD / MIT / Zlib | See `Licenses/` inside Release archives |
+| **Android Accessibility Suite (TalkBack 17.1.0, `com.google.android.marvin.talkback`)** — guest-only, installed by `guest/a11y/build_and_deploy_a11y.sh` or the ADB installer | Apache-2.0 | https://github.com/google/talkback |
 
 ---
 
@@ -32,9 +33,13 @@ The following independent open-source components are distributed in prebuilt Rel
 | :--- | :--- | :--- |
 | **Linux 6.6 LTS Kernel** (`Tools/kernel`, built with [`kernel/openwsa_x86_64.fragment`](kernel/openwsa_x86_64.fragment)) | **GPL-2.0-only** | https://www.kernel.org/ & https://android.googlesource.com/kernel/common |
 | **Magisk v31.1** (included ONLY in `Magisk`, `GMS-Magisk`, and `Boot-Tools` archives) | **GPL-3.0-only** | https://github.com/topjohnwu/Magisk |
+| **eSpeak NG Android** (`com.reecedunn.espeak` 1.52.0, offline TTS fallback; guest-only, APK unmodified from F-Droid) | **GPL-3.0-only** | https://github.com/espeak-ng/espeak-ng |
+| **Tolk** (`Tolk.dll` + reader bridges, loaded at runtime by `WsaClient` for Android speech output) | **LGPL-3.0-only** | https://github.com/boz700908/tolk (fork of https://github.com/qt06/tolk, which forks https://github.com/dkager/tolk; release tag https://github.com/boz700908/tolk/releases/tag/release-build) |
 
 - **Source Availability / 源码获取**: Our kernel configuration fragment is published directly in [`kernel/openwsa_x86_64.fragment`](kernel/openwsa_x86_64.fragment). Magisk v31.1 is used unmodified from official upstream releases (`topjohnwu/Magisk`).
 - **No Relicensing / 不改变原协议**: Nothing in this repository restricts any rights granted to you under GPLv2 or GPLv3 for those components.
+- **Tolk is loaded, not linked / Tolk 只动态加载**: `src/Client/ClientSysUiBridge.cpp` resolves `Tolk_*` with `LoadLibraryW` + `GetProcAddress` at runtime, so the Tolk binaries stay replaceable by the user (LGPL relinking requirement) and no GPL/LGPL code is linked into OpenWsa binaries. Remove `Tolk\` next to `WsaClient.exe` and speech falls back to the in-guest eSpeak engine.
+- **Guest app boundary / 客机应用边界**: TalkBack and eSpeak are separate Android applications inside the guest image, driven through the public TTS/accessibility APIs; they are not derived from or linked against OpenWsa code.
 
 ---
 

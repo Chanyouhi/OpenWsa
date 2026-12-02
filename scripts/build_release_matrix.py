@@ -24,6 +24,8 @@ VERSION = "v2.3.0"
 REPO_URL = "https://github.com/Chanyouhi/OpenWsa"
 CERT_THUMBPRINT = "BA9CDD33F937F4DC41C05C72512557AAD21499E6"
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+A11Y_TOLK_DIR = REPO_ROOT / "guest" / "a11y" / "tolk" / "x64"
 OUT_DIR = Path(r"F:\OpenWSA_Release_v2.3.0")
 WSA_BASE = Path(r"D:\WSABuilds\WSA")
 NOGMS_DIR = Path(r"F:\OpenWSA_NoGMS_v2.3.0_20261129\runtime")
@@ -151,6 +153,24 @@ def collect_base_files():
             if rel_low in OVERRIDE_KEYS:
                 continue
             entries.append((full, rel))
+    return entries
+
+
+def collect_tolk_files():
+    r"""Tolk speech library used by the Android TTS bridge, staged as WsaClient\Tolk\*.
+
+    Fetched by guest/a11y/prepare_tolk.sh from the rolling release; without it the bridge just
+    stays silent, so a missing folder is a warning, not an error.
+    """
+    if not A11Y_TOLK_DIR.is_dir():
+        print(f"[WARN] {A11Y_TOLK_DIR} missing, packaging without the Tolk speech bridge", flush=True)
+        return []
+    entries = []
+    for full in sorted(A11Y_TOLK_DIR.iterdir()):
+        if not full.is_file() or full.suffix.lower() not in (".dll", ".conf", ".ini"):
+            continue
+        entries.append((full, f"WsaClient/Tolk/{full.name}"))
+    print(f"[INFO] Tolk speech bridge: {len(entries)} files from {A11Y_TOLK_DIR}", flush=True)
     return entries
 
 
@@ -300,6 +320,7 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     base_files = collect_base_files()
     print(f"Collected {len(base_files)} shared runtime files from {WSA_BASE}", flush=True)
+    base_files += collect_tolk_files()
 
     stock_boot = BOOT_DIR / "boot.stock.vhdx"
     magisk_boot = BOOT_DIR / "boot.magisk.vhdx"

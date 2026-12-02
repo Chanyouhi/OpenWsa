@@ -69,10 +69,22 @@ public:
     static bool SetWindowsWifiEnabled(bool enabled) noexcept;
     static bool QueryWindowsScreenReader() noexcept;
 
+    // ---- Windows-voice speech bridge -------------------------------------------------
+    // Android's TTS engine (org.openwsa.tts) forwards every utterance it is actually asked
+    // to speak; we say it through Tolk, i.e. with the voice of the screen reader the user is
+    // already running (NVDA / JAWS / SuperNova) or SAPI as a fallback. Same idea as WSA's
+    // "TalkBack speaks through Windows voices", but routed to Tolk instead of old SAPI.
+    void SpeakWithTolk(std::wstring const& text, bool interrupt) noexcept;
+    void SilenceTolk() noexcept;
+    void UnloadTolk() noexcept;
+
 private:
     void WorkerLoop() noexcept;
     void WatcherLoop() noexcept;
     void RunPipeSession() noexcept;
+    bool EnsureTolkLoaded() noexcept;
+    void HandleTtsSay(std::string const& line) noexcept;
+    void HotkeyLoop() noexcept;
     void HandleIncomingLine(const std::string& line) noexcept;
     bool SendCommand(const std::string& cmd) noexcept;
 
@@ -100,6 +112,12 @@ private:
     HANDLE stopEvent_ = nullptr;
     std::thread workerThread_;
     std::thread watcherThread_;
+    std::thread hotkeyThread_;
+    std::atomic<unsigned long> hotkeyThreadId_{0};
+
+    struct TolkApi;
+    std::mutex tolkMutex_;
+    std::unique_ptr<TolkApi> tolk_;
 
     std::mutex stateMutex_;
     std::wstring pendingHex_{L"0078D4"};

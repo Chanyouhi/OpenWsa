@@ -106,6 +106,108 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
         initAirplaneWatcher();
         initWifiWatcher();
         initKeyguardAndTimeoutWatcher();
+        registerTtsRelay();
+        registerUnlockReapply();
+    }
+
+    /**
+     * The accessibility stack can already be toggled before the first unlock (the framework state is
+     * in memory), but Settings.Secure only becomes readable afterwards. Re-apply the last requested
+     * state on ACTION_USER_UNLOCKED so the persisted mirror and the default TTS engine catch up.
+     */
+    private void registerUnlockReapply() {
+        try {
+            android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    final int requested = mScreenReaderRequested;
+                    if (requested >= 0) {
+                        Slog.i(TAG, "user unlocked -> re-applying screen reader state " + requested);
+                        setScreenReader(requested == 1);
+                    }
+                }
+            };
+            mContext.registerReceiver(receiver, new android.content.IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                    Context.RECEIVER_NOT_EXPORTED);
+            Slog.i(TAG, "unlock re-apply receiver ready");
+        } catch (Throwable t) {
+            Slog.w(TAG, "register unlock receiver failed", t);
+        }
+    }
+
+    private android.content.BroadcastReceiver mTtsRelay;
+
+    /** Last screen-reader state the host asked for; re-applied once CE storage is available. */
+    private volatile int mScreenReaderRequested = -1;
+
+    /**
+     * Speech bridge receiver: every utterance Android actually asks org.openwsa.tts to speak
+     * arrives here as a broadcast and leaves as one {@code TTS_SAY <base64>} bridge line, which
+     * the host says through Tolk. No TTS call, no output - the bridge never grabs the floor.
+     */
+    private void registerTtsRelay() {
+        if (mTtsRelay != null) {
+            return;
+        }
+        mTtsRelay = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) {
+                    return;
+                }
+                String from = null;
+                try {
+                    java.lang.reflect.Method m =
+                            android.content.BroadcastReceiver.class.getMethod("getSentFromPackage");
+                    Object r = m.invoke(this);
+                    if (r instanceof String) from = (String) r;
+                } catch (Throwable ignored) {
+                }
+                if (from != null && !OPENWSA_TTS_PKG.equals(from)) {
+                    Slog.w(TAG, "TTS relay rejected from " + from);
+                    return;
+                }
+                String action = intent.getAction();
+                if (OPENWSA_TTS_ACTION_SAY.equals(action)) {
+                    relayTtsSay(intent);
+                } else if (OPENWSA_TTS_ACTION_STOP.equals(action)) {
+                    broadcastLine("TTS_STOP");
+                }
+            }
+        };
+        android.content.IntentFilter filter = new android.content.IntentFilter();
+        filter.addAction(OPENWSA_TTS_ACTION_SAY);
+        filter.addAction(OPENWSA_TTS_ACTION_STOP);
+        try {
+            mContext.registerReceiver(mTtsRelay, filter, Context.RECEIVER_EXPORTED);
+            Slog.i(TAG, "TTS relay ready");
+        } catch (Throwable t) {
+            Slog.w(TAG, "register TTS relay failed", t);
+            mTtsRelay = null;
+        }
+    }
+
+    private void relayTtsSay(Intent intent) {
+        try {
+            String text = intent.getStringExtra("text");
+            if (text == null) {
+                return;
+            }
+            text = text.trim();
+            if (text.isEmpty()) {
+                return;
+            }
+            if (text.length() > OPENWSA_TTS_MAX_CHARS) {
+                text = text.substring(0, OPENWSA_TTS_MAX_CHARS);
+            }
+            String locale = intent.getStringExtra("locale");
+            String payload = Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+            broadcastLine("TTS_SAY " + payload + " "
+                    + (locale == null ? "" : locale.replace(' ', '_')));
+            Slog.i(TAG, "TTS_SAY relayed chars=" + text.length() + " locale=" + locale);
+        } catch (Throwable t) {
+            Slog.w(TAG, "relay TTS_SAY failed", t);
+        }
     }
 
     private static final String SETTING_LOCK_AFTER_TIMEOUT = "lock_screen_lock_after_timeout";
@@ -597,67 +699,417 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
                 + ",\"pssKb\":" + Debug.getPss() + "}";
     }
 
-    private String setScreenReader(boolean enabled) {
+    // TalkBack ships under two ids: the Play/GMS one and the AOSP//product one WSA itself used.
+    private static final String A11Y_TALKBACK_PKG_PRODUCT = "com.google.android.accessibility.talkback";
+    private static final String A11Y_TALKBACK_PKG = "com.google.android.marvin.talkback";
+    private static final String[] A11Y_TALKBACK_PKGS = { A11Y_TALKBACK_PKG_PRODUCT, A11Y_TALKBACK_PKG };
+
+    // OpenWsa speech bridge: the guest Android TTS engine that hands utterances to Tolk
+    // (NVDA / JAWS / SAPI) on the Windows side instead of synthesizing audio here.
+    private static final String OPENWSA_TTS_PKG = "org.openwsa.tts";
+    private static final String OPENWSA_TTS_ACTION_SAY = "org.openwsa.tts.SAY";
+    private static final String OPENWSA_TTS_ACTION_STOP = "org.openwsa.tts.STOP";
+    private static final int OPENWSA_TTS_MAX_CHARS = 4000;
+    private static final String OPENWSA_SCREEN_READER_KEY = "openwsa_screen_reader_enabled";
+    // Components this bridge switched on itself; everything else belongs to the user's own choice.
+    private static final String OPENWSA_A11Y_MANAGED_KEY = "openwsa_a11y_managed_services";
+
+    private static final String A11Y_TTS_ACTION = "android.intent.action.TTS_SERVICE";
+    // Preferred engines, best first: our own Windows-voice bridge, then Google TTS if the guest
+    // really has it, then eSpeak (offline, x86_64, ships Mandarin), then anything else installed.
+    private static final String[] A11Y_PREFERRED_TTS = {
+            OPENWSA_TTS_PKG, "com.google.android.tts", "com.reecedunn.espeak",
+            "org.woheller69.ttsengine", "app.marmalade.tts", "tts.smartvoice"
+    };
+
+    private boolean isPackageInstalled(String pkg) {
+        try {
+            return mContext.getPackageManager().getPackageInfo(pkg, 0) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** All installed a11y services that speak, i.e. the ones a Windows screen reader user wants. */
+    private java.util.List<String> querySpokenAccessibilityServices() {
+        java.util.List<String> spoken = new java.util.ArrayList<>();
+        try {
+            AccessibilityManager am = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) return spoken;
+            List<AccessibilityServiceInfo> installed = am.getInstalledAccessibilityServiceList();
+            if (installed == null) return spoken;
+            for (AccessibilityServiceInfo info : installed) {
+                if (info == null) continue;
+                String id = info.getId();
+                if (id == null || id.isEmpty()) continue;
+                if (id.contains("InputAccessibilityService")) continue; // Preserve WSA keyboard bridge
+                boolean speaks = (info.feedbackType & AccessibilityServiceInfo.FEEDBACK_SPOKEN) != 0
+                        || id.toLowerCase().contains("talkback")
+                        || id.toLowerCase().contains("screenreader");
+                if (speaks && !spoken.contains(id)) spoken.add(id);
+            }
+        } catch (Throwable ignored) {
+        }
+        return spoken;
+    }
+
+    /** Installed TTS engines (query result plus known engines that answer getPackageInfo). */
+    private java.util.List<String> queryInstalledTtsEngines() {
+        java.util.List<String> engines = new java.util.ArrayList<>();
+        try {
+            Intent probe = new Intent(A11Y_TTS_ACTION);
+            java.util.List<android.content.pm.ResolveInfo> list = mContext.getPackageManager()
+                    .queryIntentServices(probe, android.content.pm.PackageManager.MATCH_ALL);
+            if (list != null) {
+                for (android.content.pm.ResolveInfo ri : list) {
+                    if (ri == null || ri.serviceInfo == null) continue;
+                    String pkg = ri.serviceInfo.packageName;
+                    if (pkg != null && !pkg.isEmpty() && !engines.contains(pkg)) engines.add(pkg);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        for (String pref : A11Y_PREFERRED_TTS) {
+            if (!engines.contains(pref) && isPackageInstalled(pref)) engines.add(pref);
+        }
+        return engines;
+    }
+
+    /** Keep a working default synth, otherwise pick the best installed engine and follow the system locale. */
+    private String syncDefaultTtsEngine(java.util.List<String> engines) {
         try {
             android.content.ContentResolver cr = mContext.getContentResolver();
-            java.util.LinkedHashSet<String> activeServices = new java.util.LinkedHashSet<>();
-            String current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            if (current != null && !current.isEmpty()) {
-                for (String s : current.split(":")) {
-                    String trimmed = s.trim();
-                    if (!trimmed.isEmpty()) {
-                        activeServices.add(trimmed);
-                    }
+            String current = Settings.Secure.getString(cr, "tts_default_synth");
+            if (current != null && engines.contains(current)) return current;
+            String chosen = null;
+            for (String pref : A11Y_PREFERRED_TTS) {
+                if (engines.contains(pref)) {
+                    chosen = pref;
+                    break;
                 }
             }
-
-            java.util.List<String> spokenServices = new java.util.ArrayList<>();
+            if (chosen == null && !engines.isEmpty()) chosen = engines.get(0);
+            if (chosen == null) return null;
+            Settings.Secure.putString(cr, "tts_default_synth", chosen);
+            java.util.Locale loc = java.util.Locale.getDefault();
             try {
-                AccessibilityManager am = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
-                if (am != null) {
-                    List<AccessibilityServiceInfo> installed = am.getInstalledAccessibilityServiceList();
-                    if (installed != null) {
-                        for (AccessibilityServiceInfo info : installed) {
-                            if (info == null) continue;
-                            String id = info.getId();
-                            if (id == null || id.isEmpty()) continue;
-                            if (id.contains("InputAccessibilityService")) continue; // Preserve WSA keyboard bridge
-                            boolean spoken = (info.feedbackType & AccessibilityServiceInfo.FEEDBACK_SPOKEN) != 0
-                                    || id.toLowerCase().contains("talkback")
-                                    || id.toLowerCase().contains("screenreader");
-                            if (spoken) {
-                                spokenServices.add(id);
-                            }
-                        }
-                    }
-                }
+                Settings.Secure.putString(cr, "tts_default_lang", loc.getISO3Language());
+                Settings.Secure.putString(cr, "tts_default_country", loc.getISO3Country());
+                Settings.Secure.putString(cr, "tts_default_variant", loc.getVariant());
+                Settings.Secure.putString(cr, "tts_default_locale", loc.toLanguageTag());
             } catch (Throwable ignored) {
             }
+            Slog.i(TAG, "Default TTS engine -> " + chosen + " (" + loc.toLanguageTag() + ")");
+            return chosen;
+        } catch (Throwable t) {
+            Slog.w(TAG, "syncDefaultTtsEngine failed", t);
+            return null;
+        }
+    }
+
+    /**
+     * Windows screen reader (Narrator / NVDA / JAWS) was switched on or off -> drive TalkBack and the
+     * Android TTS engine, exactly like the official Windows Subsystem for Android did.
+     * Enables every installed spoken accessibility service (TalkBack included even when the feedback
+     * heuristic misses it) plus touch exploration, and guarantees a usable default TTS engine so
+     * TalkBack actually has a voice on a bare AOSP image with no Play services.
+     */
+    /** Components of every installed TalkBack build (product/AOSP id first). */
+    private java.util.List<String> talkBackComponents() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String pkg : A11Y_TALKBACK_PKGS) {
+            if (pkg == null || pkg.isEmpty() || !isPackageInstalled(pkg)) continue;
+            String component = pkg + "/" + pkg + ".TalkBackService";
+            if (!out.contains(component)) out.add(component);
+        }
+        return out;
+    }
+
+    /** API 34+ @SystemApi: AccessibilityManager#setAccessibilityServiceEnabled(ComponentName, boolean). */
+    private boolean setServiceEnabledViaFramework(String flattened, boolean enabled) {
+        try {
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(flattened);
+            if (cn == null) return false;
+            AccessibilityManager am = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) return false;
+            java.lang.reflect.Method m = AccessibilityManager.class.getMethod(
+                    "setAccessibilityServiceEnabled", android.content.ComponentName.class, boolean.class);
+            Object result = m.invoke(am, cn, enabled);
+            return !(result instanceof Boolean) || ((Boolean) result);
+        } catch (Throwable t) {
+            Slog.i(TAG, "framework setAccessibilityServiceEnabled unavailable: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Fallback: talk to IAccessibilityManager directly, the way WSA's SystemApp toggles TalkBack. */
+    private boolean setServiceEnabledViaBinder(String flattened, boolean enabled) {
+        try {
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(flattened);
+            if (cn == null) return false;
+            AccessibilityManager am = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) return false;
+            java.lang.reflect.Field f = AccessibilityManager.class.getDeclaredField("mService");
+            f.setAccessible(true);
+            Object service = f.get(am);
+            if (service == null) return false;
+            int userId = 0;
+            try {
+                java.lang.reflect.Method myUser = android.os.UserHandle.class.getMethod("myUserId");
+                Object id = myUser.invoke(null);
+                if (id instanceof Integer) userId = (Integer) id;
+            } catch (Throwable ignored) {
+            }
+            java.lang.reflect.Method m = service.getClass().getMethod(
+                    "setAccessibilityServiceEnabled", android.content.ComponentName.class, boolean.class, int.class);
+            Object result = m.invoke(service, cn, enabled, userId);
+            return !(result instanceof Boolean) || ((Boolean) result);
+        } catch (Throwable t) {
+            Slog.i(TAG, "binder setAccessibilityServiceEnabled unavailable: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** What the accessibility manager really has running right now. */
+    private java.util.Set<String> enabledAccessibilityServices() {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try {
+            AccessibilityManager am = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) return out;
+            List<AccessibilityServiceInfo> list =
+                    am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            if (list == null) return out;
+            for (AccessibilityServiceInfo info : list) {
+                if (info != null && info.getId() != null) out.add(info.getId());
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /**
+     * Windows screen reader (Narrator / NVDA / JAWS) switched on or off -> drive TalkBack.
+     *
+     * <p>Same shape as WSA: the authoritative toggle is the accessibility manager itself
+     * (SystemApp there, this SystemUI here, both system uid); Settings.Secure is only the
+     * persisted mirror so reboots and other readers stay consistent. If the framework call is
+     * unavailable the old settings-only path still runs, so nothing gets worse.
+     */
+    /** First installed TalkBack build, the product/AOSP id preferred. */
+    private String firstTalkBackComponent() {
+        java.util.List<String> talkBack = talkBackComponents();
+        return talkBack.isEmpty() ? null : talkBack.get(0);
+    }
+
+    /** Services this bridge switched on itself; anything else was chosen by the user. */
+    private java.util.LinkedHashSet<String> readManagedServices() {
+        java.util.LinkedHashSet<String> managed = new java.util.LinkedHashSet<>();
+        try {
+            String raw = Settings.Secure.getString(mContext.getContentResolver(), OPENWSA_A11Y_MANAGED_KEY);
+            if (raw != null && !raw.isEmpty()) {
+                for (String s : raw.split(":")) {
+                    String trimmed = s.trim();
+                    if (!trimmed.isEmpty()) managed.add(trimmed);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return managed;
+    }
+
+    private void writeManagedServices(java.util.Set<String> managed) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (String s : managed) {
+                if (sb.length() > 0) sb.append(':');
+                sb.append(s);
+            }
+            Settings.Secure.putString(mContext.getContentResolver(), OPENWSA_A11Y_MANAGED_KEY, sb.toString());
+        } catch (Throwable ignored) {
+            // Pre-unlock or no WRITE_SECURE_SETTINGS: the in-memory decision still applies.
+        }
+    }
+
+    /**
+     * Windows screen reader (Narrator / NVDA / JAWS ...) switched on or off -> drive the guest reader.
+     *
+     * <p>A reader the user picked inside Android (Jieshuo, CSR, another TalkBack build, ...) always wins:
+     * this method never switches it off and never starts a second one next to it, because two readers
+     * would talk over each other. Only the services recorded in {@code openwsa_a11y_managed_services}
+     * are switched on and later off again, so a manual choice survives a Windows screen reader toggle
+     * and survives this bridge enabling something else earlier.
+     */
+    private String setScreenReader(boolean enabled) {
+        try {
+            final android.content.ContentResolver cr = mContext.getContentResolver();
+            final java.util.LinkedHashSet<String> managed = readManagedServices();
+            final java.util.Set<String> running = enabledAccessibilityServices();
+            final java.util.List<String> spoken = querySpokenAccessibilityServices();
+            final java.util.List<String> ttsEngines = queryInstalledTtsEngines();
+
+            // Anything running that we did not switch on belongs to the user.
+            final java.util.LinkedHashSet<String> userOwned = new java.util.LinkedHashSet<>(running);
+            userOwned.removeAll(managed);
+
+            final java.util.LinkedHashSet<String> toEnable = new java.util.LinkedHashSet<>();
+            final java.util.LinkedHashSet<String> toDisable = new java.util.LinkedHashSet<>();
 
             if (enabled) {
-                activeServices.addAll(spokenServices);
+                if (!userOwned.isEmpty()) {
+                    Slog.i(TAG, "guest reader already active, leaving it alone: " + userOwned);
+                } else {
+                    String chosen = firstTalkBackComponent();
+                    if (chosen == null && !spoken.isEmpty()) {
+                        chosen = spoken.get(0);
+                    }
+                    if (chosen != null && !running.contains(chosen)) {
+                        toEnable.add(chosen);
+                    }
+                }
             } else {
-                activeServices.removeAll(spokenServices);
+                toDisable.addAll(managed);
+                if (managed.isEmpty()) {
+                    // Images that predate the bookkeeping recorded nothing: still silence the TalkBack
+                    // builds this bridge is known to start, but nothing else.
+                    for (String comp : talkBackComponents()) {
+                        if (running.contains(comp)) toDisable.add(comp);
+                    }
+                }
             }
 
-            StringBuilder joined = new StringBuilder();
-            for (String s : activeServices) {
-                if (joined.length() > 0) joined.append(':');
-                joined.append(s);
+            int frameworkOk = 0;
+            int binderOk = 0;
+            for (String comp : toEnable) {
+                if (setServiceEnabledViaFramework(comp, true)) frameworkOk++;
+                else if (setServiceEnabledViaBinder(comp, true)) binderOk++;
             }
-            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, joined.toString());
-            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED,
-                    (enabled || !activeServices.isEmpty()) ? 1 : 0);
-            Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED, enabled ? 1 : 0);
-            Settings.Secure.putInt(cr, "openwsa_screen_reader_enabled", enabled ? 1 : 0);
+            for (String comp : toDisable) {
+                if (setServiceEnabledViaFramework(comp, false)) frameworkOk++;
+                else if (setServiceEnabledViaBinder(comp, false)) binderOk++;
+            }
 
-            Slog.i(TAG, "Synced Windows Screen Reader -> " + enabled + " (spokenServices=" + spokenServices.size() + ")");
+            mScreenReaderRequested = enabled ? 1 : 0;
+
+            // Mirror into Settings.Secure; best effort because CE storage is unreadable before the
+            // first unlock (the framework toggle above already took effect by then).
+            String tts = null;
+            try {
+                java.util.LinkedHashSet<String> activeServices = new java.util.LinkedHashSet<>();
+                String current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                if (current != null && !current.isEmpty()) {
+                    for (String s : current.split(":")) {
+                        String trimmed = s.trim();
+                        if (!trimmed.isEmpty()) activeServices.add(trimmed);
+                    }
+                }
+                activeServices.addAll(toEnable);
+                activeServices.removeAll(toDisable);
+
+                StringBuilder joined = new StringBuilder();
+                for (String s : activeServices) {
+                    if (joined.length() > 0) joined.append(':');
+                    joined.append(s);
+                }
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, joined.toString());
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, activeServices.isEmpty() ? 0 : 1);
+                Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED,
+                        (enabled || !activeServices.isEmpty()) ? 1 : 0);
+                Settings.Secure.putInt(cr, OPENWSA_SCREEN_READER_KEY, enabled ? 1 : 0);
+                tts = enabled ? syncDefaultTtsEngine(ttsEngines)
+                        : Settings.Secure.getString(cr, "tts_default_synth");
+
+                java.util.LinkedHashSet<String> nextManaged = new java.util.LinkedHashSet<>(managed);
+                nextManaged.removeAll(toDisable);
+                nextManaged.addAll(toEnable);
+                if (!running.isEmpty()) {
+                    // Forget entries that stopped running on their own (the user switched reader).
+                    java.util.LinkedHashSet<String> keep = new java.util.LinkedHashSet<>(running);
+                    keep.addAll(toEnable);
+                    nextManaged.retainAll(keep);
+                }
+                writeManagedServices(nextManaged);
+            } catch (Throwable t) {
+                Slog.w(TAG, "screen reader settings mirror deferred until unlock: " + t);
+            }
+
+            String active = "";
+            for (String comp : enabledAccessibilityServices()) {
+                active = comp;
+                break;
+            }
+            Slog.i(TAG, "Screen reader " + (enabled ? "ON" : "OFF")
+                    + " (framework=" + frameworkOk + ", binder=" + binderOk
+                    + ", spoken=" + spoken.size() + ", enable=" + toEnable
+                    + ", disable=" + toDisable + ", tts=" + tts + ")");
             broadcastLine("STATUS " + buildStatusJson());
-            return "OK SCREEN_READER=" + (enabled ? 1 : 0);
+            broadcastLine(buildA11yStatusLine());
+            return "OK SCREEN_READER=" + (enabled ? 1 : 0)
+                    + " FRAMEWORK=" + frameworkOk
+                    + " BINDER=" + binderOk
+                    + " ENABLED=" + (toEnable.isEmpty() ? "none" : toEnable.toString())
+                    + " DISABLED=" + (toDisable.isEmpty() ? "none" : toDisable.toString())
+                    + " ACTIVE=" + (active.isEmpty() ? "none" : active)
+                    + " TTS=" + (tts == null || tts.isEmpty() ? "none" : tts);
         } catch (Throwable t) {
             Slog.w(TAG, "setScreenReader failed", t);
             return "ERR SCREEN_READER " + t.getClass().getSimpleName();
         }
+    }
+
+    /** Diagnostic line for the host / adb: A11Y {...} with services, engines and live state. */
+    private String buildA11yStatusLine() {
+        StringBuilder sb = new StringBuilder("A11Y {");
+        java.util.List<String> talkBack = talkBackComponents();
+        sb.append("\"talkback\":").append(!talkBack.isEmpty());
+        sb.append(",\"talkbackComponents\":[");
+        for (int i = 0; i < talkBack.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(esc(talkBack.get(i))).append('"');
+        }
+        sb.append("],\"ttsBridge\":").append(isPackageInstalled(OPENWSA_TTS_PKG));
+        sb.append(",\"services\":[");
+        java.util.List<String> spoken = querySpokenAccessibilityServices();
+        for (int i = 0; i < spoken.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(esc(spoken.get(i))).append('"');
+        }
+        sb.append("],\"tts\":[");
+        java.util.List<String> engines = queryInstalledTtsEngines();
+        for (int i = 0; i < engines.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(esc(engines.get(i))).append('"');
+        }
+        sb.append(']');
+        try {
+            android.content.ContentResolver cr = mContext.getContentResolver();
+            String def = Settings.Secure.getString(cr, "tts_default_synth");
+            sb.append(",\"default\":\"").append(esc(def == null ? "" : def)).append('"');
+            sb.append(",\"enabled\":").append(
+                    Settings.Secure.getInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0));
+            sb.append(",\"touch\":").append(
+                    Settings.Secure.getInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED, 0));
+        } catch (Throwable ignored) {
+        }
+        sb.append(",\"running\":[");
+        java.util.Set<String> running = enabledAccessibilityServices();
+        boolean first = true;
+        String active = "";
+        for (String comp : running) {
+            if (!first) sb.append(',');
+            first = false;
+            if (active.isEmpty()) active = comp;
+            sb.append('"').append(esc(comp)).append('"');
+        }
+        sb.append("],\"active\":\"").append(esc(active)).append('"');
+        sb.append(",\"managed\":[");
+        boolean firstManaged = true;
+        for (String comp : readManagedServices()) {
+            if (!firstManaged) sb.append(',');
+            firstManaged = false;
+            sb.append('"').append(esc(comp)).append('"');
+        }
+        sb.append("]}");
+        return sb.toString();
     }
 
     private String setWifiEnabledFromHost(boolean enabled) {
@@ -1405,6 +1857,8 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
                         send(listLockedApps());
                     } else if ("CLEAR_ALL_LOCKS".equals(cmd)) {
                         send(clearAllAppLocks());
+                    } else if ("A11Y_STATUS".equals(cmd)) {
+                        send(buildA11yStatusLine());
                     } else if ("OPEN_DEV_SETTINGS".equals(cmd)) {
                         send(openDevSettings());
                     } else if ("RECLAIM_MEM".equals(cmd) || cmd.startsWith("RECLAIM_MEM ")) {

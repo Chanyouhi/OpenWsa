@@ -586,6 +586,74 @@ std::wstring ResolveMediaProxyAumid(const std::wstring& pkg) noexcept {
 
 } // namespace
 
+namespace {
+
+std::filesystem::path ModuleDirectory() {
+    wchar_t buf[MAX_PATH * 4]{};
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(_countof(buf)));
+    if (n == 0 || static_cast<size_t>(n) >= _countof(buf)) {
+        return {};
+    }
+    return std::filesystem::path(buf).parent_path();
+}
+
+// "TTS_SAY <base64 utf-8>" payload decoder (no CRT dependency, no allocation spikes).
+bool DecodeBase64(const std::string& in, std::string& out) {
+    out.clear();
+    unsigned int val = 0;
+    int bits = -8;
+    for (const char raw : in) {
+        const unsigned char c = static_cast<unsigned char>(raw);
+        int d;
+        if (c >= 'A' && c <= 'Z') {
+            d = c - 'A';
+        } else if (c >= 'a' && c <= 'z') {
+            d = c - 'a' + 26;
+        } else if (c >= '0' && c <= '9') {
+            d = c - '0' + 52;
+        } else if (c == '+') {
+            d = 62;
+        } else if (c == '/') {
+            d = 63;
+        } else if (c == '=') {
+            break;
+        } else if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            continue;
+        } else {
+            return false;
+        }
+        val = ((val << 6) | static_cast<unsigned int>(d)) & 0xFFFFFFu;
+        bits += 6;
+        if (bits >= 0) {
+            out.push_back(static_cast<char>((val >> bits) & 0xFFu));
+            bits -= 8;
+        }
+    }
+    return !out.empty();
+}
+
+} // namespace
+
+// Tolk: speech/braille output through whatever screen reader the user already runs
+// (NVDA, JAWS, SuperNova, ...) with SAPI as the fallback. Loaded lazily on the first
+// real Android TTS utterance, so a user without Tolk.dll simply hears nothing new.
+struct ClientSysUiBridge::TolkApi {
+    HMODULE module{ nullptr };
+    bool loaded{ false };
+    using LoadFn = void (*)();
+    using UnloadFn = void (*)();
+    using OutputFn = bool (*)(const wchar_t*, bool);
+    using SilenceFn = bool (*)();
+    using TrySapiFn = void (*)(bool);
+    using DetectFn = const wchar_t* (*)();
+    LoadFn load{ nullptr };
+    UnloadFn unload{ nullptr };
+    OutputFn output{ nullptr };
+    SilenceFn silence{ nullptr };
+    TrySapiFn trySapi{ nullptr };
+    DetectFn detect{ nullptr };
+};
+
 struct ClientSysUiBridge::SmtcState {
     std::mutex mutex;
     HANDLE hProcess = nullptr;
@@ -795,6 +863,151 @@ bool ClientSysUiBridge::QueryWindowsScreenReader() noexcept {
     return (rc == ERROR_SUCCESS && running != 0);
 }
 
+bool ClientSysUiBridge::EnsureTolkLoaded() noexcept {
+    std::lock_guard lock(tolkMutex_);
+    if (!tolk_) {
+        tolk_ = std::make_unique<TolkApi>();
+    }
+    if (tolk_->loaded) {
+        return true;
+    }
+    if (!tolk_->module) {
+        const std::filesystem::path dir = ModuleDirectory();
+        std::vector<std::filesystem::path> candidates;
+        if (!dir.empty()) {
+            candidates.push_back(dir / L"Tolk.dll");
+            candidates.push_back(dir / L"Tolk" / L"Tolk.dll");
+            candidates.push_back(dir / L"tools" / L"Tolk.dll");
+        }
+        candidates.push_back(std::filesystem::path(L"Tolk.dll"));
+        for (auto const& candidate : candidates) {
+            HMODULE module = LoadLibraryExW(candidate.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            if (!module) {
+                module = LoadLibraryW(candidate.c_str());
+            }
+            if (module) {
+                tolk_->module = module;
+                LogClientMessage(L"ClientSysUiBridge: Tolk loaded from '%ls'", candidate.c_str());
+                break;
+            }
+        }
+        if (!tolk_->module) {
+            LogClientMessage(L"ClientSysUiBridge: Tolk.dll not found next to WsaClient.exe; "
+                             L"Android TTS utterances stay silent");
+            return false;
+        }
+        // C4191 (unsafe FARPROC -> typed pointer) is unavoidable with GetProcAddress; the
+        // signatures below match Tolk.h, so silence it locally instead of project-wide.
+#pragma warning(push)
+#pragma warning(disable : 4191)
+        tolk_->load = reinterpret_cast<TolkApi::LoadFn>(GetProcAddress(tolk_->module, "Tolk_Load"));
+        tolk_->unload = reinterpret_cast<TolkApi::UnloadFn>(GetProcAddress(tolk_->module, "Tolk_Unload"));
+        tolk_->output = reinterpret_cast<TolkApi::OutputFn>(GetProcAddress(tolk_->module, "Tolk_Output"));
+        tolk_->silence = reinterpret_cast<TolkApi::SilenceFn>(GetProcAddress(tolk_->module, "Tolk_Silence"));
+        tolk_->trySapi = reinterpret_cast<TolkApi::TrySapiFn>(GetProcAddress(tolk_->module, "Tolk_TrySAPI"));
+        tolk_->detect = reinterpret_cast<TolkApi::DetectFn>(GetProcAddress(tolk_->module, "Tolk_DetectScreenReader"));
+#pragma warning(pop)
+        if (!tolk_->load || !tolk_->output) {
+            LogClientMessage(L"ClientSysUiBridge: Tolk.dll is missing its exports, ignoring it");
+            FreeLibrary(tolk_->module);
+            tolk_->module = nullptr;
+            return false;
+        }
+    }
+    tolk_->load();
+    if (tolk_->trySapi) {
+        tolk_->trySapi(true);
+    }
+    tolk_->loaded = true;
+    if (tolk_->detect) {
+        const wchar_t* active = tolk_->detect();
+        LogClientMessage(L"ClientSysUiBridge: Tolk speaks through '%ls'", active ? active : L"SAPI");
+    }
+    return true;
+}
+
+void ClientSysUiBridge::SpeakWithTolk(std::wstring const& text, bool interrupt) noexcept {
+    if (text.empty()) {
+        return;
+    }
+    if (!EnsureTolkLoaded()) {
+        return;
+    }
+    std::lock_guard lock(tolkMutex_);
+    if (!tolk_ || !tolk_->loaded || !tolk_->output) {
+        return;
+    }
+    tolk_->output(text.c_str(), interrupt);
+}
+
+void ClientSysUiBridge::SilenceTolk() noexcept {
+    std::lock_guard lock(tolkMutex_);
+    if (tolk_ && tolk_->loaded && tolk_->silence) {
+        tolk_->silence();
+    }
+}
+
+void ClientSysUiBridge::UnloadTolk() noexcept {
+    std::lock_guard lock(tolkMutex_);
+    if (!tolk_) {
+        return;
+    }
+    if (tolk_->loaded && tolk_->unload) {
+        tolk_->unload();
+    }
+    if (tolk_->module) {
+        FreeLibrary(tolk_->module);
+    }
+    tolk_.reset();
+}
+
+void ClientSysUiBridge::HandleTtsSay(std::string const& line) noexcept {
+    // Protocol: "TTS_SAY <base64(utf-8 text)> [locale-tag]"
+    constexpr std::size_t kPrefix = 8; // strlen("TTS_SAY ")
+    if (line.size() <= kPrefix) {
+        return;
+    }
+    const std::size_t space = line.find(' ', kPrefix);
+    const std::string payload = line.substr(kPrefix, space == std::string::npos ? std::string::npos : space - kPrefix);
+    std::string utf8;
+    if (!DecodeBase64(payload, utf8)) {
+        LogClientMessage(L"ClientSysUiBridge: TTS_SAY dropped (bad base64)");
+        return;
+    }
+    std::wstring text = Utf8ToWide(utf8);
+    if (text.empty()) {
+        return;
+    }
+    // Queue, do not interrupt: TalkBack sends TTS_STOP when the user moves on.
+    SpeakWithTolk(text, false);
+    LogClientMessage(L"ClientSysUiBridge: TTS_SAY chars=%zu", text.size());
+}
+
+void ClientSysUiBridge::HotkeyLoop() noexcept {
+    hotkeyThreadId_.store(GetCurrentThreadId(), std::memory_order_release);
+    constexpr int kHotkeyId = 0x4F57; // 'OW'
+    // Windows Subsystem for Android parity: Win + Ctrl + T toggles the Android screen reader.
+    if (!RegisterHotKey(nullptr, kHotkeyId, static_cast<UINT>(MOD_WIN | MOD_CONTROL | MOD_NOREPEAT),
+                        static_cast<UINT>('T'))) {
+        LogClientMessage(L"ClientSysUiBridge: Win+Ctrl+T hotkey unavailable (error %lu)", GetLastError());
+        hotkeyThreadId_.store(0, std::memory_order_release);
+        return;
+    }
+    LogClientMessage(L"ClientSysUiBridge: Win+Ctrl+T toggles the Android screen reader");
+
+    MSG msg{};
+    while (!stop_.load(std::memory_order_acquire) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_HOTKEY && msg.wParam == static_cast<WPARAM>(kHotkeyId)) {
+            const bool next = !ReadSharedBoolSetting(kKeyScreenReader, false);
+            WriteSharedBoolSetting(kKeyScreenReader, next);
+            SendCommand(next ? "SCREEN_READER 1" : "SCREEN_READER 0");
+            LogClientMessage(L"ClientSysUiBridge: hotkey -> Android screen reader %d", next ? 1 : 0);
+        }
+    }
+    UnregisterHotKey(nullptr, kHotkeyId);
+    hotkeyThreadId_.store(0, std::memory_order_release);
+}
+
 void ClientSysUiBridge::Start(
     std::function<HWND()> getOwnerHwnd,
     std::function<void(std::function<void()>)> postUi) noexcept {
@@ -809,6 +1022,7 @@ void ClientSysUiBridge::Start(
     }
     workerThread_ = std::thread(&ClientSysUiBridge::WorkerLoop, this);
     watcherThread_ = std::thread(&ClientSysUiBridge::WatcherLoop, this);
+    hotkeyThread_ = std::thread(&ClientSysUiBridge::HotkeyLoop, this);
     LogClientMessage(L"ClientSysUiBridge: started persistent MSIX SystemUI bridge inside WsaClient");
 }
 
@@ -823,6 +1037,14 @@ void ClientSysUiBridge::Stop() noexcept {
     if (watcherThread_.joinable()) {
         watcherThread_.join();
     }
+    if (hotkeyThread_.joinable()) {
+        const unsigned long tid = hotkeyThreadId_.load(std::memory_order_acquire);
+        if (tid != 0) {
+            PostThreadMessageW(tid, WM_QUIT, 0, 0);
+        }
+        hotkeyThread_.join();
+    }
+    UnloadTolk();
 }
 
 void ClientSysUiBridge::NotifyTheme(bool darkMode, uint8_t r, uint8_t g, uint8_t b) noexcept {
@@ -1338,6 +1560,16 @@ void ClientSysUiBridge::HandleIncomingLine(const std::string& line) noexcept {
             TriggerWindowsHelloForAuthReq(reqId, title, subtitle, pkg);
         } catch (...) {
         }
+        return;
+    }
+
+    if (line.rfind("TTS_SAY ", 0) == 0) {
+        HandleTtsSay(line);
+        return;
+    }
+
+    if (line == "TTS_STOP") {
+        SilenceTolk();
         return;
     }
 }
