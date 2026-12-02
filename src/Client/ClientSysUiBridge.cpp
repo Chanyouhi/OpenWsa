@@ -987,7 +987,8 @@ void ClientSysUiBridge::HotkeyLoop() noexcept {
     hotkeyThreadId_.store(GetCurrentThreadId(), std::memory_order_release);
     constexpr int kHotkeyId = 0x4F57; // 'OW'
     // Windows Subsystem for Android parity: Win + Ctrl + T toggles the Android screen reader.
-    if (!RegisterHotKey(nullptr, kHotkeyId, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, static_cast<UINT>('T'))) {
+    if (!RegisterHotKey(nullptr, kHotkeyId, static_cast<UINT>(MOD_WIN | MOD_CONTROL | MOD_NOREPEAT),
+                        static_cast<UINT>('T'))) {
         LogClientMessage(L"ClientSysUiBridge: Win+Ctrl+T hotkey unavailable (error %lu)", GetLastError());
         hotkeyThreadId_.store(0, std::memory_order_release);
         return;
