@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# 把 TalkBack 与 eSpeak TTS 引擎打进 OpenWsa 的 system.vhdx（WSL / Linux，需 root）。
+# 构建（可选）并把无障碍 APK 打进 OpenWsa 的 system.vhdx（WSL / Linux，需 root）。
 #
-#   sudo ./bundle_into_system_vhdx.sh /mnt/d/OpenWSA/system.vhdx
-#   sudo ./bundle_into_system_vhdx.sh /mnt/d/OpenWSA/system.vhdx -o /mnt/d/OpenWSA/system.a11y.vhdx
+# 语音桥 APK 不存在且本机有 Android SDK/JDK 时，会先调用 ./build_tts_engine.sh 编出来；
+# 没有工具链就跳过这一步，用已经抓好的 TalkBack + eSpeak 继续部署。
+#
+#   sudo ./build_and_deploy_a11y.sh /mnt/d/OpenWSA/system.vhdx
+#   sudo ./build_and_deploy_a11y.sh /mnt/d/OpenWSA/system.vhdx -o /mnt/d/OpenWSA/system.a11y.vhdx
 #
 # 依赖：qemu-img（qemu-utils）、e2fsprogs、attr（setfattr）。不修改输入文件。
 # 两个 APK 只装到 /system/app（非 priv-app），这样不会触发 Android 9+ 的
@@ -16,7 +19,7 @@ tts_bridge_apk="$here/apks/openwsa-tts-engine.apk"
 
 usage() {
     cat >&2 <<'EOF'
-用法：sudo bundle_into_system_vhdx.sh <system.vhdx> [-o <输出.vhdx>]
+用法：sudo build_and_deploy_a11y.sh <system.vhdx> [-o <输出.vhdx>]
 
   -o  输出文件，默认 <输入名>.a11y.vhdx（绝不覆盖输入）
   -h  显示本帮助
@@ -47,8 +50,14 @@ fi
 for tool in qemu-img e2fsck resize2fs mount umount setfattr sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || { echo "缺少工具：$tool" >&2; exit 1; }
 done
-[ -f "$talkback_apk" ] || { echo "缺少 $talkback_apk，先运行 ./fetch_apks.sh" >&2; exit 1; }
-[ -f "$tts_apk" ] || { echo "缺少 $tts_apk，先运行 ./fetch_apks.sh" >&2; exit 1; }
+# 语音桥 APK 缺失时先尝试构建（缺工具链则跳过，不阻断只带 TalkBack/eSpeak 的部署）
+if [ ! -f "$tts_bridge_apk" ] && [ -x "$here/build_tts_engine.sh" ] && command -v javac >/dev/null 2>&1; then
+    echo "==> 语音桥 APK 不存在，先构建"
+    "$here/build_tts_engine.sh" || echo "  警告：语音桥构建失败，本次只带 TalkBack/eSpeak" >&2
+fi
+
+[ -f "$talkback_apk" ] || { echo "缺少 $talkback_apk，先运行 ./prepare_screen_reader_apks.sh" >&2; exit 1; }
+[ -f "$tts_apk" ] || { echo "缺少 $tts_apk，先运行 ./prepare_screen_reader_apks.sh" >&2; exit 1; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/openwsa-a11y.XXXXXX")
 img="$work/system.img"
@@ -125,6 +134,6 @@ cat <<EOF
   2. 开机后确认组件已就位：
      adb -s 127.0.0.1:58526 shell pm list packages | findstr /i "talkback espeak"
   3. 打开 Windows 屏幕阅读器（Narrator / NVDA），OpenWsa 会自动启用 TalkBack。
-     想立刻手工启用可跑：powershell -ExecutionPolicy Bypass -File install_screen_reader.ps1
+     想立刻手工启用可跑：powershell -ExecutionPolicy Bypass -File scripts/Install-OpenWsaScreenReader.ps1
      （APK 已在镜像里时该脚本只会写设置并打印核对结果）
 EOF

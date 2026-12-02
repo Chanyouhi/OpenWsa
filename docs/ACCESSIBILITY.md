@@ -40,7 +40,7 @@ Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenW
 对应代码：`OpenWsaSystemUI/com/android/systemui/openwsa/OpenWsaSysUiBridge.java`
 （`A11Y_TALKBACK_PKGS`、`OPENWSA_TTS_*`、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`talkBackComponents`、`setServiceEnabledViaFramework`、`setServiceEnabledViaBinder`、`enabledAccessibilityServices`、`setScreenReader`、`buildA11yStatusLine`、`registerTtsRelay`、`relayTtsSay`，以及命令分发里的 `A11Y_STATUS` 分支）。
 宿主侧：`src/Client/ClientSysUiBridge.cpp`（`EnsureTolkLoaded` / `SpeakWithTolk` / `SilenceTolk` / `HandleTtsSay` / `HotkeyLoop`，以及 `HandleIncomingLine` 里的 `TTS_SAY`、`TTS_STOP`）。
-脚本侧：`guest/a11y/fetch_tolk.sh`（下载滚动发布）、`guest/a11y/install_tolk.ps1`（落位到 `Tolk\`）、`scripts/build_release_matrix.py`（`collect_tolk_files()` 打进发布包）。
+脚本侧：`guest/a11y/prepare_tolk.sh`（下载滚动发布）、`scripts/Install-OpenWsaTolk.ps1`（落位到 `Tolk\`）、`scripts/build_release_matrix.py`（`collect_tolk_files()` 打进发布包）。
 
 ### 2.2 为什么宿主不用改
 
@@ -57,7 +57,7 @@ WSA 已停止支持，但它当年的实现有据可查：
 
 本项目据此对齐三点，差异只有语音出口：
 
-| 能力 | 官方 WSA | OpenWsa（本轮） |
+| 能力 | 官方 WSA | OpenWsa（本分支） |
 | :--- | :--- | :--- |
 | 屏幕阅读器 | Google TalkBack（product 版，重签名） | Google TalkBack（商店签名版），两个包名都认 |
 | 开关 | SystemApp 调无障碍服务开关 + Win+Ctrl+T | SystemUI 反射 `AccessibilityManager#setAccessibilityServiceEnabled`（失败退 Binder / 设置），宿主注册 Win+Ctrl+T |
@@ -75,7 +75,7 @@ Tolk 运行文件来自 **`boz700908/tolk` 的滚动发布**（`release-build` �
 
 ## 4. 安装与验证
 
-见 `guest/a11y/README.md`（`fetch_apks.sh` → `install_screen_reader.ps1` 或 `bundle_into_system_vhdx.sh`）。核心验证命令：
+见 `guest/a11y/README.md`（`prepare_screen_reader_apks.sh` → `scripts/Install-OpenWsaScreenReader.ps1`，或 `build_and_deploy_a11y.sh`）。核心验证命令：
 
 ```powershell
 adb -s 127.0.0.1:58526 shell settings get secure enabled_accessibility_services
@@ -87,7 +87,7 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 
 - **不要把 TalkBack 放进 `/system/priv-app/`**：Android 9+ 会校验 privapp 权限白名单，缺少 `privapp-permissions-com.google.android.marvin.talkback.xml` 时开机直接失败。放到 `/system/app` 最多是少了 `WRITE_SECURE_SETTINGS`（TalkBack 部分设置项会失效），不影响朗读与导航。
 - **SELinux**：`/system/app` 下新增文件必须打 `u:object_r:system_file:s0` 标签，否则 enforcing 下系统读不到 APK。
-- **签名来源**：TalkBack 必须是 Google 原始签名（`CN=Google Eyes-Free Project`，SHA-256 `7b5ad551…beef`）。本轮实测中，镜像站上的 `com.google.android.tts` 是重打包（AOSP 测试密钥 + 植入 `com.ex520ample.aptoide.MainActivity`），因此没有采用 Google TTS，改用开源可复现的 eSpeak。
+- **签名来源**：TalkBack 必须是 Google 原始签名（`CN=Google Eyes-Free Project`，SHA-256 `7b5ad551…beef`）。评估时实测，镜像站上的 `com.google.android.tts` 是重打包（AOSP 测试密钥 + 植入 `com.ex520ample.aptoide.MainActivity`），因此没有采用 Google TTS，改用开源可复现的 eSpeak。
 - **eSpeak 音质**：机器人音，能听懂但不是真人音质。镜像里出现可用网络与真实签名的 Google TTS 时，把 `tts_default_synth` 指过去即可（`setScreenReader` 会自动优先选它）。
 - **自绘 UI**：游戏、Canvas、视频等没有无障碍节点，TalkBack 只能读到窗口级别信息，与真机一致。
-- **未在真机验证**：本仓库的 C++ 宿主改动与 Java 客机改动均无 Windows/AOSP 构建环境，本轮的验证范围是：APK 签名与清单（`apksigner` / `aapt2`）、清单里的组件名、Java 语法级编译（`javac` + `android.jar`，仅隐藏 API 符号报错，与文件既有代码同源）、脚本 `bash -n` / PowerShell 语法解析。端到端听感需要一次真机开机确认。
+- **未在真机验证**：本仓库的 C++ 宿主改动与 Java 客机改动均无 Windows/AOSP 构建环境，本分支的验证范围是：APK 签名与清单（`apksigner` / `aapt2`）、清单里的组件名、Java 语法级编译（`javac` + `android.jar`，仅隐藏 API 符号报错，与文件既有代码同源）、脚本 `bash -n` / PowerShell 语法解析。端到端听感需要一次真机开机确认。

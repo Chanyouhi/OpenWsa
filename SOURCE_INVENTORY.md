@@ -2,7 +2,7 @@
 
 - **GitHub 开源仓库**：https://github.com/Chanyouhi/OpenWsa (`Apache-2.0`)
 - **统计范围**：`D:\WSABuilds\OpenWsaSettings\`（宿主机 C++20/WinUI 3 + Android Guest 源码，已剔除 `bin`/`obj`/`third_party`/`local_nuget`/`backups`）与 `D:\WSABuilds\OpenWsaSystemUI\`
-- **自研核心源码总计**：**266 个源码文件** · **104,844 行代码 (LOC)** · **4.28 MB 纯文本源码**（含无障碍分支新增的 `guest/a11y` 8 文件 / 1,026 行）
+- **自研核心源码总计**：**266 个源码文件** · **104,844 行代码 (LOC)** · **4.28 MB 纯文本源码**（含无障碍分支新增的 8 文件 / 1,026 行）
 
 ---
 
@@ -28,12 +28,13 @@
 | Guest · Tools (`guest/tools`) | 4 | 233 | openwsa_mount_shared (VirtioFS /sdcard/Windows 挂载工具) 等 Android 原生工具 | - |
 | Guest · Android Apps (`android`) | 1 | 1,784 | OpenWsaImeService 等 Android 端定制组件源码 | `WsaBridge.java` (1784) |
 | Guest · SELinux Policy (`sepolicy`) | 10 | 2,216 | Android 15 定制 SELinux 策略规则 | - |
-| Guest · Accessibility & Speech (`guest/a11y`) | 8 | 1,026 | 屏幕阅读器启用链路、OpenWsa 语音桥 TTS 引擎（`org.openwsa.tts`）、TalkBack/eSpeak/Tolk 获取与落位脚本 | `OpenWsaTtsService.java` (191), `install_screen_reader.ps1` (283), `install_tolk.ps1` (125) |
+| Guest · Accessibility & Speech（`guest/a11y` + `scripts/Install-OpenWsa*.ps1`） | 8 | 1,026 | 屏幕阅读器启用链路、OpenWsa 语音桥 TTS 引擎（`org.openwsa.tts`）、TalkBack/eSpeak/Tolk 获取与落位 | `OpenWsaTtsService.java` (191), `Install-OpenWsaScreenReader.ps1` (283), `build_and_deploy_a11y.sh` (130) |
 | Kernel & Packaging (`kernel`, `packaging`, `scripts`, `tools`) | 33 | 2,708 | Linux 6.6 内核配置、MSIX 打包配置、构建/部署与运维脚本 | - |
 | **总计 (Total)** | **266** | **104,844** | **OpenWsa 完整宿主机 + Android 15 客机栈** | — |
 
-> 新增于无障碍分支：`guest/a11y` 8 个源码文件 / 1,026 行（Java 191、Shell 398、PowerShell 408、XML 清单 29），
-> 已计入上表与总计；该目录的 `README.md`、抓取下来的 Tolk/APK 与自签密钥均不计入（后两者也不入库）。
+> 新增于无障碍分支：8 个源码文件 / 1,026 行 = `guest/a11y` 6 个（Java 191、Shell 398、XML 清单 29）
+> 加 `scripts/` 下 2 个 PowerShell 安装脚本（408 行）。已计入上表与总计；`guest/a11y/README.md`、
+> 抓取下来的 Tolk/APK 与自签密钥均不计入（后两者也不入库）。
 
 ---
 

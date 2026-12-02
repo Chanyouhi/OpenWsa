@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 下载 Tolk（boz700908/tolk，滚动更新的 release-build）并解出 x64 运行时所需的文件。
 #
-#   ./fetch_tolk.sh              # 下载并解到 ./tolk/x64/
-#   ./fetch_tolk.sh --force      # 强制重新下载
+#   ./prepare_tolk.sh            # 下载并解到 ./tolk/x64/
+#   ./prepare_tolk.sh --force    # 强制重新下载
 #
 # 故意不做哈希校验：这份 Tolk 是滚动发布，release 资产每次构建都会被覆盖，
 # 固定 SHA-256 只会天天报错。来源固定为你自己的仓库的 latest 发布：
@@ -60,4 +60,4 @@ echo "==> 完成：$out/x64"
 ls -1 "$out/x64" | tr '\n' ' '
 echo
 echo "    Windows 侧落位（放到 WsaClient.exe 旁边的 Tolk 目录）："
-echo "    powershell -ExecutionPolicy Bypass -File \"$here/install_tolk.ps1\" -WsaDir <你的 OpenWSA 目录>"
+echo "    powershell -ExecutionPolicy Bypass -File <repo>/scripts/Install-OpenWsaTolk.ps1 -WsaDir <OpenWsa install folder>"

@@ -159,7 +159,7 @@ def collect_base_files():
 def collect_tolk_files():
     r"""Tolk speech library used by the Android TTS bridge, staged as WsaClient\Tolk\*.
 
-    Fetched by guest/a11y/fetch_tolk.sh from the rolling release; without it the bridge just
+    Fetched by guest/a11y/prepare_tolk.sh from the rolling release; without it the bridge just
     stays silent, so a missing folder is a warning, not an error.
     """
     if not A11Y_TOLK_DIR.is_dir():

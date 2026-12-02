@@ -8,7 +8,7 @@
     reader is running (NVDA / JAWS / SuperNova / Chinese readers via byctrl / ZDSR) and falls
     back to SAPI when none is active.
 
-    This script copies the x64 runtime files fetched by guest\a11y\fetch_tolk.sh into
+    This script copies the x64 runtime files fetched by guest/a11y/prepare_tolk.sh into
     <WsaClient.exe folder>\Tolk\, which is one of the paths ClientSysUiBridge probes
     (Tolk.dll, Tolk\Tolk.dll, tools\Tolk.dll).
 
@@ -23,7 +23,7 @@
     Removes the Tolk folder again (the speech bridge then stays silent, everything else unaffected).
 
 .EXAMPLE
-    .\install_tolk.ps1 -WsaDir 'D:\OpenWSA'
+    .\scripts\Install-OpenWsaTolk.ps1 -WsaDir 'D:\OpenWSA'
 #>
 [CmdletBinding()]
 param(
@@ -33,9 +33,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repoRoot = Split-Path -Parent $scriptDir
 if (-not $SourceDir) {
-    $SourceDir = Join-Path $here 'tolk\x64'
+    $SourceDir = Join-Path $repoRoot 'guest\a11y\tolk\x64'
 }
 
 function Resolve-ClientDir {
@@ -74,28 +75,28 @@ function Resolve-ClientDir {
     return ''
 }
 
-Write-Host '== OpenWsa Tolk installer ==' -ForegroundColor Cyan
+Write-Output '== OpenWsa Tolk installer =='
 
 $clientDir = Resolve-ClientDir -ExplicitWsaDir $WsaDir
 if (-not $clientDir) {
     throw 'WsaClient.exe not found. Pass -WsaDir <OpenWsa install folder> (e.g. D:\OpenWSA).'
 }
 $tolkDir = Join-Path $clientDir 'Tolk'
-Write-Host "client : $clientDir"
-Write-Host "target : $tolkDir"
+Write-Output "client : $clientDir"
+Write-Output "target : $tolkDir"
 
 if ($Uninstall) {
     if (Test-Path -LiteralPath $tolkDir) {
         Remove-Item -LiteralPath $tolkDir -Recurse -Force
-        Write-Host 'Removed. The Android speech bridge stays silent until Tolk is installed again.' -ForegroundColor Yellow
+        Write-Output 'Removed. The Android speech bridge stays silent until Tolk is installed again.'
     } else {
-        Write-Host 'Nothing to remove.'
+        Write-Output 'Nothing to remove.'
     }
     return
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $SourceDir 'Tolk.dll'))) {
-    throw "Missing $SourceDir\Tolk.dll - run guest\a11y\fetch_tolk.sh first (WSL/Linux/Git Bash)."
+    throw "Missing $SourceDir\Tolk.dll - run guest/a11y/prepare_tolk.sh first (WSL/Linux/Git Bash)."
 }
 
 $files = Get-ChildItem -LiteralPath $SourceDir -File | Where-Object {
@@ -111,15 +112,15 @@ foreach ($file in $files) {
     Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $tolkDir $file.Name) -Force
     $totalBytes += $file.Length
 }
-Write-Host ("  copied {0} files ({1:N0} bytes)" -f $files.Count, $totalBytes) -ForegroundColor Green
+Write-Output ("  copied {0} files ({1:N0} bytes)" -f $files.Count, $totalBytes)
 
 $dll = Join-Path $tolkDir 'Tolk.dll'
 if (-not (Test-Path -LiteralPath $dll)) {
     throw "Copy finished but $dll is missing."
 }
-Write-Host '  note: Tolk.dll must be x64 to match WsaClient.exe; this folder came from the release''s x64\Release.'
-Write-Host ''
-Write-Host 'Done. Start (or restart) OpenWsa with its screen reader running, then:' -ForegroundColor Green
-Write-Host '  * open any Android app and move with Tab / arrow keys'
-Write-Host '  * WsaClient log should show: Tolk loaded from ... / Tolk speaks through ... / TTS_SAY chars=...'
-Write-Host '  * toggle the Android screen reader with Win + Ctrl + T'
+Write-Output '  note: Tolk.dll must be x64 to match WsaClient.exe; this folder came from the release''s x64\Release.'
+Write-Output ''
+Write-Output 'Done. Start (or restart) OpenWsa with its screen reader running, then:'
+Write-Output '  * open any Android app and move with Tab / arrow keys'
+Write-Output '  * WsaClient log should show: Tolk loaded from ... / Tolk speaks through ... / TTS_SAY chars=...'
+Write-Output '  * toggle the Android screen reader with Win + Ctrl + T'

@@ -76,10 +76,13 @@ The Android-side screen reader is driven from both ends; keep them in sync when 
   an utterance becomes a broadcast, then a `TTS_SAY <base64> [locale]` bridge line, spoken by
   `src/Client/ClientSysUiBridge.cpp` through **Tolk** (`Tolk.dll` in `<WsaClient.exe folder>\Tolk\`).
   `onStop` maps to `TTS_STOP` -> `Tolk_Silence`. Never speak unless Android really called TTS.
-- **Scripts** — `guest/a11y/fetch_apks.sh` (TalkBack + eSpeak), `guest/a11y/fetch_tolk.sh` (Tolk from
-  this project's rolling release, no hash on purpose), `install_screen_reader.ps1`,
-  `install_tolk.ps1`, `bundle_into_system_vhdx.sh`. Fetched/built payloads (`tolk/`, `apks/`, `.keys/`)
-  are git-ignored — do not commit them.
+- **Scripts** — `guest/a11y/prepare_screen_reader_apks.sh` (TalkBack + eSpeak) and
+  `guest/a11y/prepare_tolk.sh` (Tolk from this project's rolling release, no hash on purpose) fetch the
+  payloads; `guest/a11y/build_tts_engine.sh` builds the bridge APK; `guest/a11y/build_and_deploy_a11y.sh`
+  patches `system.vhdx`. Host-side installers live in `scripts/`
+  (`Install-OpenWsaScreenReader.ps1`, `Install-OpenWsaTolk.ps1`), matching the existing
+  `scripts/*.ps1` convention, while shell build/prepare scripts stay next to the component like
+  `guest/hals/`. Payloads (`tolk/`, `apks/`, `.keys/`) are git-ignored — do not commit them.
 - **Docs** — update [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) and `guest/a11y/README.md` together
   with any protocol or preference-order change.
 - **No WinUI strings** are involved, so `--i18n-selftest` does not apply; Android-side strings stay in

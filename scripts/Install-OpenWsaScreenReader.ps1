@@ -4,12 +4,12 @@
 # Android accessibility stack the same way WsaClient.exe does when a Windows
 # screen reader (Narrator / NVDA / JAWS) is running.
 #
-#   .\install_screen_reader.ps1                     # install + enable (zh-CN TTS locale guessed from guest)
-#   .\install_screen_reader.ps1 -Locale en-US       # force the TTS locale
-#   .\install_screen_reader.ps1 -NoEnable           # install only, do not touch settings
-#   .\install_screen_reader.ps1 -Uninstall          # disable + uninstall both packages
+#   .\scripts\Install-OpenWsaScreenReader.ps1                  # install + enable (TTS locale from the guest)
+#   .\scripts\Install-OpenWsaScreenReader.ps1 -Locale en-US    # force the TTS locale
+#   .\scripts\Install-OpenWsaScreenReader.ps1 -NoEnable        # install only, do not touch settings
+#   .\scripts\Install-OpenWsaScreenReader.ps1 -Uninstall       # disable + uninstall the packages
 #
-# APKs are expected in .\apks\ next to this script (run .\fetch_apks.sh first).
+# APKs are expected in guest/a11y/apks/ (run guest/a11y/prepare_screen_reader_apks.sh first).
 # This script only talks to 127.0.0.1:<Port>; it never touches the host OS state.
 
 [CmdletBinding()]
@@ -21,13 +21,15 @@ param(
     [switch]$SkipTts,
     [switch]$SkipTtsBridge,
     [string]$ProductTalkBackApk = '',
+    [string]$ApkDir = '',
     [switch]$NoEnable,
     [switch]$Uninstall
 )
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$apkDir = Join-Path $scriptDir 'apks'
+$repoRoot = Split-Path -Parent $scriptDir
+$apkDir = if ($ApkDir) { $ApkDir } else { Join-Path $repoRoot 'guest\a11y\apks' }
 $serial = "127.0.0.1:$Port"
 
 # TalkBack ships under two ids. The AOSP//product build (what the official WSA shipped) is
@@ -102,10 +104,10 @@ function Convert-ToIso3Locale {
     return @{ Language = $lang; Country = $country; Tag = $Tag }
 }
 
-Write-Host '== OpenWsa screen reader installer ==' -ForegroundColor Cyan
+Write-Output '== OpenWsa screen reader installer =='
 $adb = Resolve-Adb -Explicit $AdbPath
-Write-Host "adb   : $adb"
-Write-Host "guest : $serial"
+Write-Output "adb   : $adb"
+Write-Output "guest : $serial"
 
 & $adb connect $serial | Out-Null
 $state = ''
@@ -117,10 +119,10 @@ for ($i = 0; $i -lt 30; $i++) {
 if ($state -notmatch 'device') {
     throw "Guest not reachable at $serial. Start OpenWsa first, check 'adb devices', and make sure the ADB proxy is listening on port $Port."
 }
-Write-Host 'guest : connected' -ForegroundColor Green
+Write-Output 'guest : connected'
 
 if ($Uninstall) {
-    Write-Host '-- Uninstalling --'
+    Write-Output '-- Uninstalling --'
     try {
         # 'settings put' with an empty value is not representable over 'adb shell', use delete instead
         Invoke-Adb shell settings delete secure enabled_accessibility_services | Out-Null
@@ -133,21 +135,21 @@ if ($Uninstall) {
     foreach ($pkg in ($talkBackPkgs + @($ttsPkg, $ttsBridgePkg))) {
         $present = (Invoke-Adb shell pm list packages $pkg) -join ''
         if ($present -match [regex]::Escape($pkg)) {
-            Write-Host "  removing $pkg"
+            Write-Output "  removing $pkg"
             Invoke-Adb uninstall $pkg | Out-Null
         } else {
-            Write-Host "  $pkg not installed"
+            Write-Output "  $pkg not installed"
         }
     }
-    Write-Host 'Done. Restart OpenWsa so the accessibility manager reloads its service list.' -ForegroundColor Green
+    Write-Output 'Done. Restart OpenWsa so the accessibility manager reloads its service list.'
     return
 }
 
 if (-not $SkipTalkBack -and -not (Test-Path -LiteralPath $talkBackApk)) {
-    throw "Missing $talkBackApk - run ./fetch_apks.sh on a Linux/WSL/msys box first."
+    throw "Missing $talkBackApk - run guest/a11y/prepare_screen_reader_apks.sh first."
 }
 if (-not $SkipTts -and -not (Test-Path -LiteralPath $ttsApk)) {
-    throw "Missing $ttsApk - run ./fetch_apks.sh on a Linux/WSL/msys box first."
+    throw "Missing $ttsApk - run guest/a11y/prepare_screen_reader_apks.sh first."
 }
 
 function Get-InstalledTalkBackComponents {
@@ -166,25 +168,25 @@ if (-not $SkipTalkBack) {
         if (-not (Test-Path -LiteralPath $ProductTalkBackApk)) {
             throw "Missing product TalkBack APK: $ProductTalkBackApk"
         }
-        Write-Host "  installing product TalkBack from $ProductTalkBackApk"
+        Write-Output "  installing product TalkBack from $ProductTalkBackApk"
         Invoke-Adb install -r $ProductTalkBackApk | Out-Null
     } else {
         $existingTalkBack = Get-InstalledTalkBackComponents
         if ($existingTalkBack.Count -gt 0) {
-            Write-Host ("  TalkBack already installed: " + ($existingTalkBack -join ', '))
+            Write-Output ("  TalkBack already installed: " + ($existingTalkBack -join ', '))
         } else {
-            Write-Host "  installing TalkBack ($talkBackPkg)"
+            Write-Output "  installing TalkBack ($talkBackPkg)"
             Invoke-Adb install -r $talkBackApk | Out-Null
         }
     }
 }
 if (-not $SkipTts) {
-    Write-Host "  installing eSpeak TTS ($ttsPkg)"
+    Write-Output "  installing eSpeak TTS ($ttsPkg)"
     Invoke-Adb install -r $ttsApk | Out-Null
 }
 if (-not $SkipTtsBridge) {
     if (Test-Path -LiteralPath $ttsBridgeApk) {
-        Write-Host "  installing OpenWsa TTS bridge ($ttsBridgePkg)"
+        Write-Output "  installing OpenWsa TTS bridge ($ttsBridgePkg)"
         Invoke-Adb install -r $ttsBridgeApk | Out-Null
     } else {
         Write-Warning "Missing $ttsBridgeApk - build it with build_tts_engine.sh to get Windows voices via Tolk"
@@ -192,7 +194,7 @@ if (-not $SkipTtsBridge) {
 }
 
 if ($NoEnable) {
-    Write-Host 'APKs installed; -NoEnable given, settings left untouched.' -ForegroundColor Yellow
+    Write-Output 'APKs installed; -NoEnable given, settings left untouched.'
     return
 }
 
@@ -212,7 +214,7 @@ if ($services.Count -eq 0) {
     throw "TalkBack is not installed and no other spoken accessibility service exists; nothing to enable."
 }
 $joined = ($services -join ':')
-Write-Host "  enabling accessibility services: $joined"
+Write-Output "  enabling accessibility services: $joined"
 Invoke-Adb shell settings put secure enabled_accessibility_services $joined | Out-Null
 Invoke-Adb shell settings put secure accessibility_enabled 1 | Out-Null
 Invoke-Adb shell settings put secure touch_exploration_enabled 1 | Out-Null
@@ -231,7 +233,7 @@ if ($bridgeList -match [regex]::Escape($ttsBridgePkg)) {
     $chosenTts = $ttsPkg
 }
 if ($chosenTts) {
-    Write-Host "  default TTS engine: $chosenTts"
+    Write-Output "  default TTS engine: $chosenTts"
     Invoke-Adb shell settings put secure tts_default_synth $chosenTts | Out-Null
 } else {
     Write-Warning 'No TTS engine found; TalkBack will stay silent until one is installed.'
@@ -245,7 +247,7 @@ if (-not $localeTag) {
 }
 try {
     $iso = Convert-ToIso3Locale -Tag $localeTag
-    Write-Host "  TTS locale: $($iso.Tag) ($($iso.Language)/$($iso.Country))"
+    Write-Output "  TTS locale: $($iso.Tag) ($($iso.Language)/$($iso.Country))"
     Invoke-Adb shell settings put secure tts_default_lang $iso.Language | Out-Null
     if ($iso.Country) {
         Invoke-Adb shell settings put secure tts_default_country $iso.Country | Out-Null
@@ -255,8 +257,8 @@ try {
 }
 
 # --- Verify ------------------------------------------------------------------
-Write-Host ''
-Write-Host '-- Verification --' -ForegroundColor Cyan
+Write-Output ''
+Write-Output '-- Verification --'
 $checks = @(
     @{ n = 'enabled_accessibility_services'; v = Get-GuestSetting secure enabled_accessibility_services },
     @{ n = 'accessibility_enabled';          v = Get-GuestSetting secure accessibility_enabled },
@@ -265,19 +267,19 @@ $checks = @(
     @{ n = 'tts_default_lang';               v = Get-GuestSetting secure tts_default_lang }
 )
 foreach ($c in $checks) {
-    Write-Host ("  {0,-32} = {1}" -f $c.n, $c.v)
+    Write-Output ("  {0,-32} = {1}" -f $c.n, $c.v)
 }
 $dumpsys = (Invoke-Adb shell dumpsys accessibility) -join "`n"
 $hit = ($dumpsys -split "`n" | Select-String -Pattern 'TalkBack|Bound services|Enabled services' | Select-Object -First 6)
 if ($hit) {
-    Write-Host ''
-    Write-Host '  dumpsys accessibility (excerpt):'
-    $hit | ForEach-Object { Write-Host ("    " + $_.Line.Trim()) }
+    Write-Output ''
+    Write-Output '  dumpsys accessibility (excerpt):'
+    $hit | ForEach-Object { Write-Output ("    " + $_.Line.Trim()) }
 }
 
-Write-Host ''
-Write-Host 'Done. TalkBack should announce itself now.' -ForegroundColor Green
-Write-Host 'Notes:'
-Write-Host '  * OpenWsa enables/disables this automatically with the Windows screen reader.'
-Write-Host '  * Keyboard: Tab moves accessibility focus, arrows navigate, Enter activates.'
-Write-Host '  * To undo everything: .\install_screen_reader.ps1 -Uninstall'
+Write-Output ''
+Write-Output 'Done. TalkBack should announce itself now.'
+Write-Output 'Notes:'
+Write-Output '  * OpenWsa enables/disables this automatically with the Windows screen reader.'
+Write-Output '  * Keyboard: Tab moves accessibility focus, arrows navigate, Enter activates.'
+Write-Output '  * To undo everything: .\scripts\Install-OpenWsaScreenReader.ps1 -Uninstall'

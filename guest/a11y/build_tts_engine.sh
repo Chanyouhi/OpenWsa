@@ -109,5 +109,5 @@ cat <<EOF
 
 装机（任选其一）：
   adb -s 127.0.0.1:58526 install -r "$out"
-  或把 APK 放进 guest/a11y/apks/ 后跑 bundle_into_system_vhdx.sh / install_screen_reader.ps1
+  或把 APK 放进 guest/a11y/apks/ 后跑 build_and_deploy_a11y.sh / scripts/Install-OpenWsaScreenReader.ps1
 EOF

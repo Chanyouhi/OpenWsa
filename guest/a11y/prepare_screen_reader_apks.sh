@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 下载 OpenWsa 屏幕阅读器（TalkBack + eSpeak TTS 引擎）所需的两份 APK，并校验 SHA-256。
 #
-#   ./fetch_apks.sh              # 下载到 ./apks/（已存在且校验通过则跳过）
-#   ./fetch_apks.sh --force      # 强制重新下载
+#   ./prepare_screen_reader_apks.sh            # 下载到 ./apks/（已存在且校验通过则跳过）
+#   ./prepare_screen_reader_apks.sh --force    # 强制重新下载
 #
-# 国内网络若访问 Aptoide / F-Droid 缓慢，可先设置代理：HTTPS_PROXY=http://127.0.0.1:7890 ./fetch_apks.sh
+# 国内网络若访问 Aptoide / F-Droid 缓慢，可先设置代理：HTTPS_PROXY=http://127.0.0.1:7890 ./prepare_screen_reader_apks.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -88,5 +88,5 @@ EOF
 fi
 
 echo "==> 完成。下一步："
-echo "    Windows 装机： powershell -ExecutionPolicy Bypass -File \"$here/install_screen_reader.ps1\""
-echo "    打进镜像：     sudo \"$here/bundle_into_system_vhdx.sh\" <system.vhdx> -o <out.vhdx>"
+echo "    Windows 装机： powershell -ExecutionPolicy Bypass -File <repo>/scripts/Install-OpenWsaScreenReader.ps1"
+echo "    打进镜像：     sudo \"$here/build_and_deploy_a11y.sh\" <system.vhdx> -o <out.vhdx>"
