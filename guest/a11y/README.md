@@ -90,7 +90,8 @@ sudo ./build_and_deploy_a11y.sh \
 密钥不存在会按同一参数现场生成；需要原样拷贝不重签时加 `--no-sign`。
 
 `Install-OpenWsaScreenReader.ps1` 支持 `-Uninstall`、`-NoEnable`、`-SkipTalkBack`、`-SkipTts`、
-`-SkipTtsBridge`、`-Locale <tag>`、`-ProductTalkBackApk <path>`（直接装 WSA 镜像里那份 product TalkBack）。
+`-SkipTtsBridge`、`-Locale <tag>`、`-ProductTalkBackApk <path>`（直接装 WSA 镜像里那份 product TalkBack）、
+`-AdbPath <adb.exe>`、`-ApkDir <目录>`；`Install-OpenWsaTolk.ps1` 支持 `-WsaDir`、`-SourceDir`、`-Uninstall`。
 `Install-OpenWsaTolk.ps1` 支持 `-Uninstall`；不传 `-WsaDir` 时从已注册的 `OpenWsa.AndroidSubsystem`
 包或正在运行的 `WsaClient` 推断。
 

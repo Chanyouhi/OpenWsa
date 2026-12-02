@@ -105,7 +105,7 @@ fi
     --ks-key-alias "$key_alias" \
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
     --out "$out" "$work/aligned.apk"
-"$bt"apksigner verify --print-certs "$out" | sed -n '1,2p' 
+"$bt"apksigner verify --print-certs "$out" | sed -n '1,2p'
 
 echo
 echo "完成：$out"

@@ -1,16 +1,56 @@
-# OpenWsa Screen Reader installer (TalkBack + eSpeak Android TTS engine)
-#
-# Installs the two APKs over ADB into a running OpenWsa guest and turns on the
-# Android accessibility stack the same way WsaClient.exe does when a Windows
-# screen reader (Narrator / NVDA / JAWS) is running.
-#
-#   .\scripts\Install-OpenWsaScreenReader.ps1                  # install + enable (TTS locale from the guest)
-#   .\scripts\Install-OpenWsaScreenReader.ps1 -Locale en-US    # force the TTS locale
-#   .\scripts\Install-OpenWsaScreenReader.ps1 -NoEnable        # install only, do not touch settings
-#   .\scripts\Install-OpenWsaScreenReader.ps1 -Uninstall       # disable + uninstall the packages
-#
-# APKs are expected in guest/a11y/apks/ (run guest/a11y/prepare_screen_reader_apks.sh first).
-# This script only talks to 127.0.0.1:<Port>; it never touches the host OS state.
+<#
+.SYNOPSIS
+    Installs and enables the Android screen reader (TalkBack + the OpenWsa TTS bridge) in a running OpenWsa guest.
+
+.DESCRIPTION
+    WsaClient already mirrors the Windows screen-reader state into the guest; this script puts the pieces in
+    place that the mirror switches: TalkBack, the OpenWsa speech bridge (org.openwsa.tts) and the eSpeak
+    fallback engine, then merges the accessibility settings and points the default TTS engine at the bridge.
+
+    APKs are read from guest\a11y\apks (or -ApkDir); run guest/a11y/prepare_screen_reader_apks.sh and
+    guest/a11y/build_tts_engine.sh first. Nothing on the host is modified - the script only talks to
+    127.0.0.1:<Port>, the ADB proxy of the running guest, so the packages end up as normal user apps in
+    /data. Use guest/a11y/build_and_deploy_a11y.sh for the system-image route.
+
+.PARAMETER AdbPath
+    Path to adb.exe. Auto-detected from PATH, %LOCALAPPDATA%\Android\Sdk\platform-tools or the OpenWSA folder.
+
+.PARAMETER Port
+    Host port of the guest ADB proxy (default 58526).
+
+.PARAMETER Locale
+    BCP-47 tag for the TTS locale; defaults to the guest's system locale.
+
+.PARAMETER SkipTalkBack
+    Do not install TalkBack.
+
+.PARAMETER SkipTts
+    Do not install the eSpeak fallback engine.
+
+.PARAMETER SkipTtsBridge
+    Do not install the OpenWsa speech bridge (org.openwsa.tts).
+
+.PARAMETER ProductTalkBackApk
+    Install this TalkBack APK instead of the bundled Play/GMS build, e.g. the product-signed one from a WSA image.
+
+.PARAMETER ApkDir
+    Folder holding the APKs (default guest\a11y\apks).
+
+.PARAMETER NoEnable
+    Install only; leave the accessibility and TTS settings untouched.
+
+.PARAMETER Uninstall
+    Disable the accessibility services and uninstall the packages again.
+
+.EXAMPLE
+    .\scripts\Install-OpenWsaScreenReader.ps1
+
+.EXAMPLE
+    .\scripts\Install-OpenWsaScreenReader.ps1 -Locale zh-CN -ProductTalkBackApk C:\dump\talkback-product.apk
+
+.NOTES
+    Only needs the ADB proxy of a running guest; safe to re-run.
+#>
 
 [CmdletBinding()]
 param(
@@ -27,8 +67,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoRoot = Split-Path -Parent $scriptDir
+$repoRoot = Split-Path -Parent $PSScriptRoot
 $apkDir = if ($ApkDir) { $ApkDir } else { Join-Path $repoRoot 'guest\a11y\apks' }
 $serial = "127.0.0.1:$Port"
 
@@ -54,9 +93,8 @@ function Resolve-Adb {
     if ($env:ProgramFiles) {
         $candidates += (Join-Path $env:ProgramFiles 'Android\platform-tools\adb.exe')
     }
-    $here = Split-Path -Parent $scriptDir
-    $candidates += (Join-Path $here 'platform-tools\adb.exe')
-    $candidates += (Join-Path $here 'adb.exe')
+    $candidates += (Join-Path $repoRoot 'platform-tools\adb.exe')
+    $candidates += (Join-Path $repoRoot 'adb.exe')
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath $c)) { return (Resolve-Path -LiteralPath $c).Path }
     }

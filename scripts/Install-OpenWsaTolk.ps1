@@ -33,8 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoRoot = Split-Path -Parent $scriptDir
+$repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $SourceDir) {
     $SourceDir = Join-Path $repoRoot 'guest\a11y\tolk\x64'
 }
