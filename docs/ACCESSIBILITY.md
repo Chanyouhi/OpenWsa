@@ -62,12 +62,23 @@ WSA 已停止支持，但它当年的实现有据可查：
 | 屏幕阅读器 | Google TalkBack（product 版，重签名） | Google TalkBack（商店签名版），两个包名都认 |
 | 开关 | SystemApp 调无障碍服务开关 + Win+Ctrl+T | SystemUI 反射 `AccessibilityManager#setAccessibilityServiceEnabled`（失败退 Binder / 设置），宿主注册 Win+Ctrl+T |
 | 语音 | UserApp TTS → Windows 声音 | `org.openwsa.tts` 语音桥 → **Tolk**（NVDA / JAWS / SuperNova / SAPI），只在该朗读真被调用时出声 |
-| 落位 | TalkBack 在 `/product`，用构建密钥重签 | TalkBack 在 `<product>/priv-app`，`--platform-key` 可同样重签；语音组件在 `<system_ext>/app`，与仓库现有 system_ext 组件一致 |
+| 落位与签名 | TalkBack 在 `/product`，用构建密钥重签 | TalkBack 在 `<product>/priv-app/OpenWsaTalkBack`，语音桥在 `<system_ext>/priv-app/OpenWsaTtsBridge`，eSpeak 在 `<system_ext>/app`；三者都用 `openwsa_platform.jks` 重签（与 SystemUI/SystemApp/RRO 同一套密钥） |
 | 离线兜底 | 无 | eSpeak（客机本地合成，走既有 48 kHz vsock 音频通道） |
 
 Tolk 运行文件来自 **`boz700908/tolk` 的滚动发布**（`release-build` 每次覆盖 `tolk.zip`），因此 `guest/a11y/fetch_tolk.sh` **不做哈希校验**，只固定来源 URL，并把抓取时间与文件清单写进 `guest/a11y/tolk/SOURCE.txt`；`guest/a11y/install_tolk.ps1` 把它放到 `<WsaClient.exe 目录>\Tolk\`，`scripts/build_release_matrix.py` 出包时自动带上 `WsaClient\Tolk\*`。
 
 语音桥的链路：`TextToSpeechService.onSynthesizeText` → 广播 `org.openwsa.tts.SAY` → `OpenWsaSysUiBridge` 转 `TTS_SAY <base64> [locale]` → `ClientSysUiBridge::HandleTtsSay` → `Tolk_Output`。`onStop` 对应 `TTS_STOP` → `Tolk_Silence`。宿主懒加载 `Tolk.dll`（放在 `WsaClient.exe` 旁边，x64），找不到只记日志。
+
+## 2.5 第一次解锁前可用
+
+- 三个组件都是 `directBootAware="true"`（TalkBack 的应用与 `TalkBackService`、eSpeak 的 `TtsService`、
+  语音桥的应用与 `OpenWsaTtsService`），可以在凭据加密存储解锁之前启动/绑定。
+- `setScreenReader()` 优先走无障碍框架的服务开关，不依赖 `Settings.Secure`；镜像写入改为「尽力而为」，
+  并在 `ACTION_USER_UNLOCKED` 后重放一次，补齐持久化状态与默认引擎。
+- 语音桥在 `onCreate` 里按需把自己设为默认 TTS 引擎（仅在设置为空或指向未安装的包时），并声明
+  `WRITE_SECURE_SETTINGS` 以获得该能力；解锁前设置不可读时，`TextToSpeech` 会回落到排名最高的引擎即本桥。
+- 仍属推测、需真机确认的部分：框架在锁定状态下对无障碍服务的恢复顺序，以及 `TextToSpeech` 的引擎回落
+  是否在所有 OEM 改动下一致。验收看 `WsaClient` 的三行日志与 `dumpsys accessibility`。
 
 ## 3. 键盘与指针
 

@@ -107,9 +107,38 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
         initWifiWatcher();
         initKeyguardAndTimeoutWatcher();
         registerTtsRelay();
+        registerUnlockReapply();
+    }
+
+    /**
+     * The accessibility stack can already be toggled before the first unlock (the framework state is
+     * in memory), but Settings.Secure only becomes readable afterwards. Re-apply the last requested
+     * state on ACTION_USER_UNLOCKED so the persisted mirror and the default TTS engine catch up.
+     */
+    private void registerUnlockReapply() {
+        try {
+            android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    final int requested = mScreenReaderRequested;
+                    if (requested >= 0) {
+                        Slog.i(TAG, "user unlocked -> re-applying screen reader state " + requested);
+                        setScreenReader(requested == 1);
+                    }
+                }
+            };
+            mContext.registerReceiver(receiver, new android.content.IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                    Context.RECEIVER_NOT_EXPORTED);
+            Slog.i(TAG, "unlock re-apply receiver ready");
+        } catch (Throwable t) {
+            Slog.w(TAG, "register unlock receiver failed", t);
+        }
     }
 
     private android.content.BroadcastReceiver mTtsRelay;
+
+    /** Last screen-reader state the host asked for; re-applied once CE storage is available. */
+    private volatile int mScreenReaderRequested = -1;
 
     /**
      * Speech bridge receiver: every utterance Android actually asks org.openwsa.tts to speak
@@ -899,19 +928,29 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
                 }
             }
 
-            StringBuilder joined = new StringBuilder();
-            for (String s : activeServices) {
-                if (joined.length() > 0) joined.append(':');
-                joined.append(s);
-            }
-            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, joined.toString());
-            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED,
-                    (enabled || !activeServices.isEmpty()) ? 1 : 0);
-            Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED, enabled ? 1 : 0);
-            Settings.Secure.putInt(cr, OPENWSA_SCREEN_READER_KEY, enabled ? 1 : 0);
+            mScreenReaderRequested = enabled ? 1 : 0;
 
-            String tts = enabled ? syncDefaultTtsEngine(ttsEngines)
-                    : Settings.Secure.getString(cr, "tts_default_synth");
+            // Mirror the state into Settings.Secure so reboots and other readers stay consistent.
+            // Before the first unlock the credential-protected settings are not readable/writable yet;
+            // that must not stop the framework toggle above, so this block is best effort and gets
+            // re-applied when ACTION_USER_UNLOCKED arrives.
+            String tts = null;
+            try {
+                StringBuilder joined = new StringBuilder();
+                for (String s : activeServices) {
+                    if (joined.length() > 0) joined.append(':');
+                    joined.append(s);
+                }
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, joined.toString());
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED,
+                        (enabled || !activeServices.isEmpty()) ? 1 : 0);
+                Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED, enabled ? 1 : 0);
+                Settings.Secure.putInt(cr, OPENWSA_SCREEN_READER_KEY, enabled ? 1 : 0);
+                tts = enabled ? syncDefaultTtsEngine(ttsEngines)
+                        : Settings.Secure.getString(cr, "tts_default_synth");
+            } catch (Throwable t) {
+                Slog.w(TAG, "screen reader settings mirror deferred until unlock: " + t);
+            }
 
             java.util.Set<String> running = enabledAccessibilityServices();
             StringBuilder runningTalkBack = new StringBuilder();

@@ -44,20 +44,23 @@ usage() {
     cat >&2 <<'EOF'
 用法：sudo build_and_deploy_a11y.sh [--system <system.vhdx>] [--system-ext <system_ext.vhdx>]
                                     [--product <product.vhdx>] [-o <输出目录>]
-                                    [--product-talkback-apk <apk>]
-                                    [--platform-key <jks> --platform-key-alias <alias> --platform-key-pass <pass>]
-                                    [--no-build]
+                                    [--product-talkback-apk <apk>] [--no-sign] [--no-build]
 
   --system / --system-ext / --product  要打补丁的分区镜像，至少给一个
   -o                                   输出目录，默认与输入文件同目录（文件名加 .a11y 后缀）
   --product-talkback-apk               改用这份 TalkBack（例如 WSA 镜像里 product 签名的那份）
-  --platform-key                       用该密钥重签 APK，等价于 WSA 用构建密钥重签（需 apksigner）
+  --no-sign                            只拷贝 APK，不重签（默认用平台密钥重签）
   --no-build                           语音桥 APK 缺失时不要尝试构建
+
+签名与仓库其它组件一致：openwsa_platform.jks / 别名 openwsa_platform / 口令 openwsa，默认密钥目录
+/mnt/f/OpenWsaBuild/a15/keys；可用 OPENWSA_PLATFORM_KEY_DIR、OPENWSA_PLATFORM_KEYSTORE、
+OPENWSA_PLATFORM_KEY_ALIAS、OPENWSA_PLATFORM_KEY_PASS 覆盖。密钥不存在时按 tools/a15 的同一参数生成。
   -h                                   显示本帮助
 
 放置规则（与官方 WSA / 仓库现有组件一致）：
   TalkBack        --product > --system-ext > --system，目录 priv-app/OpenWsaTalkBack/
-  语音桥 / eSpeak  --system-ext > --system，目录 app/OpenWsaTtsBridge/、app/OpenWsaTtsEspeak/
+  语音桥           --system-ext > --system，目录 priv-app/OpenWsaTtsBridge/（系统权限，默认 privapp 白名单）
+  eSpeak          --system-ext > --system，目录 app/OpenWsaTtsEspeak/
   所有文件 0644、属主 0:0、SELinux 标签 u:object_r:system_file:s0；需要时自动写 privapp 白名单
 EOF
     exit 1
@@ -72,6 +75,7 @@ platform_key_alias=""
 platform_key_pass="__unset__"
 product_talkback_apk=""
 do_build=1
+do_sign=1
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -83,6 +87,7 @@ while [ $# -gt 0 ]; do
         --platform-key) platform_key="${2:-}"; shift 2 ;;
         --platform-key-alias) platform_key_alias="${2:-}"; shift 2 ;;
         --platform-key-pass) platform_key_pass="${2:-}"; shift 2 ;;
+        --no-sign) do_sign=0; shift ;;
         --no-build) do_build=0; shift ;;
         -h|--help) usage ;;
         -*) echo "未知参数：$1" >&2; usage ;;
@@ -112,11 +117,23 @@ if [ -n "$sdk" ]; then
     bt_dir="${bt_dir:-}"
 fi
 
-if [ -n "$platform_key" ]; then
-    [ -n "$platform_key_alias" ] || { echo "--platform-key 需要同时给 --platform-key-alias" >&2; exit 1; }
-    [ "$platform_key_pass" != "__unset__" ] || { echo "--platform-key 需要同时给 --platform-key-pass" >&2; exit 1; }
-    [ -f "$platform_key" ] || { echo "找不到密钥库 $platform_key" >&2; exit 1; }
-    [ -n "$bt_dir" ] && [ -x "${bt_dir}apksigner" ] || { echo "重签需要 Android SDK 的 apksigner" >&2; exit 1; }
+# ---- 签名：与仓库其它组件同一套平台密钥 ----------------------------------
+key_dir="${OPENWSA_PLATFORM_KEY_DIR:-/mnt/f/OpenWsaBuild/a15/keys}"
+[ -z "$platform_key" ] && platform_key="${OPENWSA_PLATFORM_KEYSTORE:-$key_dir/openwsa_platform.jks}"
+[ -z "$platform_key_alias" ] && platform_key_alias="${OPENWSA_PLATFORM_KEY_ALIAS:-openwsa_platform}"
+[ "$platform_key_pass" = "__unset__" ] && platform_key_pass="${OPENWSA_PLATFORM_KEY_PASS:-openwsa}"
+
+if [ "$do_sign" -eq 1 ]; then
+    [ -n "$bt_dir" ] && [ -x "${bt_dir}apksigner" ] || { echo "重签需要 Android SDK 的 apksigner（或加 --no-sign）" >&2; exit 1; }
+    command -v keytool >/dev/null 2>&1 || { echo "缺少 keytool（JDK）" >&2; exit 1; }
+    if [ ! -f "$platform_key" ]; then
+        mkdir -p "$(dirname "$platform_key")"
+        echo "==> 生成 OpenWSA 平台密钥：$platform_key"
+        keytool -genkeypair -keystore "$platform_key" -storetype PKCS12 \
+            -alias "$platform_key_alias" -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$platform_key_pass" -keypass "$platform_key_pass" \
+            -dname "CN=OpenWSA Platform, OU=Android, O=OpenWsa, L=Local, ST=Local, C=US" >/dev/null 2>&1
+    fi
 fi
 
 # ---- 可选：先编语音桥 APK --------------------------------------------------
@@ -163,21 +180,20 @@ apk_package() { # $1 = APK -> 包名
     esac
 }
 
-resign() { # $1 = 源 APK，$2 = 临时名；没有 --platform-key 时原样返回
+resign() { # $1 = 源 APK，$2 = 临时名；--no-sign 时原样返回
     local src="$1" tag="$2"
     local dst="$work_root/$tag.apk"
-    if [ -z "$platform_key" ]; then
+    if [ "$do_sign" -eq 0 ]; then
         echo "$src"
         return 0
     fi
-    # 密码走 stdin，避免出现在进程列表里
-    printf '%s\n%s\n' "$platform_key_pass" "$platform_key_pass" \
-        | "${bt_dir}apksigner" sign \
-            --ks "$platform_key" --ks-key-alias "$platform_key_alias" \
-            --ks-pass stdin --key-pass stdin \
-            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-            --out "$dst" "$src" >/dev/null
-    echo "  已用 $platform_key 重签 $(basename "$src")" >&2
+    "${bt_dir}apksigner" sign \
+        --ks "$platform_key" --ks-pass "pass:$platform_key_pass" --key-pass "pass:$platform_key_pass" \
+        --ks-key-alias "$platform_key_alias" \
+        --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+        --out "$dst" "$src" >/dev/null
+    "${bt_dir}apksigner" verify "$dst" >/dev/null
+    echo "  已用 $(basename "$platform_key") 重签 $(basename "$src")" >&2
     echo "$dst"
 }
 
@@ -206,27 +222,29 @@ privapp_allowlist() { # $1 = APK，$2 = etc/permissions 目录，$3 = 包名
         echo "  提示：没有 aapt2，跳过 privapp 白名单检查（$pkg）" >&2
         return 0
     fi
-    local declared perm allowed=()
-    declared=$("${bt_dir}aapt2" dump permissions "$apk" 2>/dev/null | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p")
-    for perm in "${PRIVILEGED_PERMS[@]}"; do
-        if printf '%s\n' "$declared" | grep -qx "$perm"; then
-            allowed+=("$perm")
-        fi
-    done
-    if [ "${#allowed[@]}" -eq 0 ]; then
-        echo "  $pkg 不请求签名/特权权限，无需 privapp 白名单"
-        return 0
+    local declared="" perm allowed=()
+    if [ -n "$bt_dir" ] && [ -x "${bt_dir}aapt2" ]; then
+        declared=$("${bt_dir}aapt2" dump permissions "$apk" 2>/dev/null | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p")
+        for perm in "${PRIVILEGED_PERMS[@]}"; do
+            if printf '%s\n' "$declared" | grep -qx "$perm"; then
+                allowed+=("$perm")
+            fi
+        done
     fi
     install -d -m 0755 -o 0 -g 0 "$dest_dir"
     local xml="$dest_dir/privapp-permissions-$pkg.xml"
     {
         echo '<?xml version="1.0" encoding="utf-8"?>'
         echo '<permissions>'
-        echo "    <privapp-permissions package=\"$pkg\">"
-        for perm in "${allowed[@]}"; do
-            echo "        <permission name=\"$perm\" />"
-        done
-        echo '    </privapp-permissions>'
+        if [ "${#allowed[@]}" -eq 0 ]; then
+            echo "    <!-- $pkg requests no signature/privileged permission on this build -->"
+        else
+            echo "    <privapp-permissions package=\"$pkg\">"
+            for perm in "${allowed[@]}"; do
+                echo "        <permission name=\"$perm\" />"
+            done
+            echo '    </privapp-permissions>'
+        fi
         echo '</permissions>'
     } > "$xml"
     chmod 0644 "$xml"
@@ -269,22 +287,24 @@ deploy_talkback() { # $1 = 挂载点，$2 = 分区名
     prefix=$(root_prefix "$mnt" "$kind")
     pkg=$(apk_package "$tb_apk")
     signed=$(resign "$tb_apk" "talkback")
-    install_apk "$signed" "$mnt/${prefix:+$prefix/}priv-app" "OpenWsaTalkBack" "TalkBack.apk"
+    install_apk "$signed" "$mnt/${prefix:+$prefix/}priv-app" "OpenWsaTalkBack" "OpenWsaTalkBack.apk"
     privapp_allowlist "$tb_apk" "$mnt/${prefix:+$prefix/}etc/permissions" "$pkg"
 }
 
 deploy_tts() { # $1 = 挂载点，$2 = 分区名
-    local mnt="$1" kind="$2" prefix app_dir signed
+    local mnt="$1" kind="$2" prefix priv_dir app_dir signed
     prefix=$(root_prefix "$mnt" "$kind")
+    priv_dir="$mnt/${prefix:+$prefix/}priv-app"
     app_dir="$mnt/${prefix:+$prefix/}app"
     if [ -f "$tts_bridge_apk" ]; then
         signed=$(resign "$tts_bridge_apk" "tts-bridge")
-        install_apk "$signed" "$app_dir" "OpenWsaTtsBridge" "openwsa-tts-engine.apk"
+        install_apk "$signed" "$priv_dir" "OpenWsaTtsBridge" "OpenWsaTtsBridge.apk"
+        privapp_allowlist "$tts_bridge_apk" "$mnt/${prefix:+$prefix/}etc/permissions" "$(apk_package "$tts_bridge_apk")"
     else
         echo "  提示：未找到 openwsa-tts-engine.apk（先跑 build_tts_engine.sh），本次只带 TalkBack/eSpeak" >&2
     fi
     signed=$(resign "$tts_apk" "espeak")
-    install_apk "$signed" "$app_dir" "OpenWsaTtsEspeak" "espeak.apk"
+    install_apk "$signed" "$app_dir" "OpenWsaTtsEspeak" "OpenWsaTtsEspeak.apk"
 }
 
 deploy_all() { # 同一个分区既放 TalkBack 又放语音组件（没有 --product 时）

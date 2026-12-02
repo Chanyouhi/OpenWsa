@@ -15,8 +15,8 @@
 | `OpenWsaTtsEngine/` | 语音桥 Android TTS 引擎（包名 `org.openwsa.tts`，纯 Java，客机内不合成音频） |
 | `prepare_screen_reader_apks.sh` | 下载并校验 TalkBack（Aptoide 上的 Google 原始签名包）与 eSpeak（F-Droid），产物在 `apks/` |
 | `prepare_tolk.sh` | 从本项目的 Tolk 滚动发布取 `tolk.zip`，解出 x64 运行期文件到 `tolk/x64/`（不校验哈希，见下） |
-| `build_tts_engine.sh` | 用 Android SDK 现场编译语音桥 APK（aapt2 + javac + d8 + zipalign + apksigner） |
-| `build_and_deploy_a11y.sh` | 把三份 APK 打进镜像：TalkBack → `/product/priv-app`（同官方 WSA），语音组件 → `/system_ext/app`，写好属主/SELinux 标签后重打包 |
+| `build_tts_engine.sh` | 用 Android SDK 现场编译语音桥 APK（aapt2 + javac + d8 + zipalign + apksigner，平台密钥签名） |
+| `build_and_deploy_a11y.sh` | 把三份 APK 打进镜像：TalkBack 与语音桥 → `priv-app`（系统权限），eSpeak → `app`；用平台密钥重签，写好属主/SELinux 标签与 privapp 白名单后重打包 |
 | `../../scripts/Install-OpenWsaScreenReader.ps1` | Windows 侧：经 adb 安装 APK、合并无障碍设置、选默认 TTS 引擎 |
 | `../../scripts/Install-OpenWsaTolk.ps1` | Windows 侧：把 Tolk 运行文件放到 `WsaClient.exe` 同级的 `Tolk\` 目录 |
 
@@ -85,12 +85,9 @@ sudo ./build_and_deploy_a11y.sh \
     -o /mnt/d/OpenWSA/a11y_out
 ```
 
-只给 `--system` 也能用（退化成全部放进 system，见下面的放置表）。想和官方 WSA 一样用构建密钥重签：
-
-```bash
-sudo ./build_and_deploy_a11y.sh --system ... --product ... \
-    --platform-key /path/platform.jks --platform-key-alias platform --platform-key-pass <密码>
-```
+只给 `--system` 也能用（退化成全部放进 system，见下面的放置表）。签名默认就用仓库的平台密钥
+（`openwsa_platform.jks` / 别名 `openwsa_platform` / 口令 `openwsa`，与 `guest/overlays`、`tools/a15` 同一套），
+密钥不存在会按同一参数现场生成；需要原样拷贝不重签时加 `--no-sign`。
 
 `Install-OpenWsaScreenReader.ps1` 支持 `-Uninstall`、`-NoEnable`、`-SkipTalkBack`、`-SkipTts`、
 `-SkipTtsBridge`、`-Locale <tag>`、`-ProductTalkBackApk <path>`（直接装 WSA 镜像里那份 product TalkBack）。
@@ -108,12 +105,38 @@ sudo ./build_and_deploy_a11y.sh --system ... --product ... \
 | eSpeak | `<system_ext>/app/OpenWsaTtsEspeak/espeak.apk` | 同上 | 离线兜底引擎 |
 
 回退顺序：没有 `--product` 时 TalkBack 进 `system_ext/priv-app`，再没有就进 `system/priv-app`；
-没有 `--system-ext` 时语音组件进 `system/app`。`--platform-key` 会用该密钥重签 TalkBack 与语音引擎，
-等价于 WSA 用构建密钥重签（签名级权限因此可用）。分区根目录形态不统一时（`system/` 前缀或直接
+没有 `--system-ext` 时语音组件进 `system/app`。分区根目录形态不统一时（`system/` 前缀或直接
 `priv-app/`），脚本按现有目录判断，不会写错层级。
+
+**签名**：三个 APK 默认都用平台的 `openwsa_platform.jks` 重签（v1/v2/v3，签名后立即 `apksigner verify`），
+与 `SystemUIApp` / `SystemApp` / `UserApp` / RRO 的签名一致；密钥目录 `/mnt/f/OpenWsaBuild/a15/keys`、
+别名与口令都可用 `OPENWSA_PLATFORM_KEY_DIR` / `OPENWSA_PLATFORM_KEYSTORE` / `OPENWSA_PLATFORM_KEY_ALIAS` /
+`OPENWSA_PLATFORM_KEY_PASS` 覆盖，`--platform-key*` 也仍可临时指定。
+
+**系统权限**：语音桥与 TalkBack 都放在 `priv-app`，脚本总会写 `etc/permissions/privapp-permissions-<包名>.xml`；
+语音桥声明了 `WRITE_SECURE_SETTINGS`（用于把系统默认引擎指回自己），白名单里就是这一项；
+TalkBack 17.1.0 不请求签名/特权权限，白名单文件里只有一行说明注释。
 
 ADB 安装路线（`scripts/Install-OpenWsaScreenReader.ps1`）不改镜像，APK 落在客机 `/data`，属于普通用户应用，
 没有系统特权；适合先验证，确认可用后再走镜像路线。
+
+## 解锁前可用（第一次解锁之前）
+
+Android 的「第一次解锁」之前只有 direct-boot aware 的组件能跑，凭据加密存储（含 `Settings.Secure`）
+还不可读写。这条链路按此设计：
+
+- **组件**：TalkBack（应用与 `TalkBackService`）、eSpeak 的 `TtsService`、以及本项目的语音桥
+  （应用与 `OpenWsaTtsService`）都是 `directBootAware="true"`，可以在锁屏状态下被绑定/启动；
+  语音桥不碰任何存储，只走桥接通道。
+- **开关**：`OpenWsaSysUiBridge.setScreenReader()` 先调用无障碍框架（`setAccessibilityServiceEnabled`），
+  这一步不依赖 CE 存储，解锁前就能生效；写 `Settings.Secure` 的那段改成了「尽力而为」，失败只记日志，
+  并在 `ACTION_USER_UNLOCKED` 后自动重放一次，把持久化镜像与默认 TTS 引擎补上。
+- **语音**：语音桥在 `onCreate` 里检查默认引擎，为空或指向未安装的包时把自己设为默认（有
+  `WRITE_SECURE_SETTINGS` 时立即生效）；解锁前读不到该设置时，`TextToSpeech` 会回落到排名最高的引擎，
+  也就是这份桥，所以 TalkBack 仍能出声。用户显式选过的引擎不会被覆盖。
+
+以上依赖 AOSP 的 direct-boot 与 TTS 回落行为，本仓库环境下只能做到代码与清单层面，首次真机开机请按
+「验证」一节的日志确认。
 
 ## 载荷来源
 

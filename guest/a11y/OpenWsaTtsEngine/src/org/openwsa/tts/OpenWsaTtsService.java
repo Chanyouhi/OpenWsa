@@ -1,6 +1,7 @@
 package org.openwsa.tts;
 
 import android.content.Intent;
+import android.provider.Settings;
 import android.speech.tts.SynthesisCallback;
 import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
@@ -37,6 +38,47 @@ public final class OpenWsaTtsService extends TextToSpeechService {
 
     /** 单条朗读的上限，避免一条超长文本把桥接行撑爆。 */
     private static final int MAX_TEXT_CHARS = 4000;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        ensureDefaultEngine();
+    }
+
+    /**
+     * Make sure the system points at this engine when nothing usable is configured.
+     *
+     * <p>Runs before the first unlock too (the service is direct-boot aware): before the CE-stored
+     * settings are readable {@link Settings.Secure} may return null, in which case TalkBack falls
+     * back to the highest-ranked engine, i.e. this one. We only overwrite an empty value or one that
+     * points at a package that is not installed, so a real engine choice is never taken away.
+     */
+    private void ensureDefaultEngine() {
+        try {
+            final String current = Settings.Secure.getString(getContentResolver(), "tts_default_synth");
+            if (current != null && !current.isEmpty() && isPackageInstalled(current)) {
+                return;
+            }
+            Settings.Secure.putString(getContentResolver(), "tts_default_synth", getPackageName());
+            java.util.Locale locale = java.util.Locale.getDefault();
+            Settings.Secure.putString(getContentResolver(), "tts_default_lang", locale.getISO3Language());
+            Settings.Secure.putString(getContentResolver(), "tts_default_country", locale.getISO3Country());
+            Settings.Secure.putString(getContentResolver(), "tts_default_variant", locale.getVariant());
+            Log.i(TAG, "registered as default TTS engine (was '" + current + "')");
+        } catch (Throwable t) {
+            // Before the first unlock or without WRITE_SECURE_SETTINGS: harmless, the framework then
+            // falls back to the highest-ranked engine on its own.
+            Log.i(TAG, "default TTS engine check skipped: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private boolean isPackageInstalled(String pkg) {
+        try {
+            return getPackageManager().getPackageInfo(pkg, 0) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     @Override
     protected String[] onGetLanguage() {

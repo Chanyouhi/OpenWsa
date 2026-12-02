@@ -80,8 +80,10 @@ The Android-side screen reader is driven from both ends; keep them in sync when 
   `guest/a11y/prepare_tolk.sh` (Tolk from this project's rolling release, no hash on purpose) fetch the
   payloads; `guest/a11y/build_tts_engine.sh` builds the bridge APK; `guest/a11y/build_and_deploy_a11y.sh`
   patches the images (TalkBack into `<product>/priv-app`, speech components into `<system_ext>/app`, with
-  `0644 root:root`, `u:object_r:system_file:s0` and a generated privapp allowlist only when the APK actually
-  requests privileged permissions). Host-side installers live in `scripts/`
+  `0644 root:root`, `u:object_r:system_file:s0` and a generated privapp allowlist). TalkBack and the speech
+  bridge are privileged apps; all three APKs are re-signed with the project's `openwsa_platform.jks` (same key
+  as SystemUI/SystemApp/UserApp/RRO), and every component is `directBootAware` so the screen reader and TTS work
+  before the first unlock. Host-side installers live in `scripts/`
   (`Install-OpenWsaScreenReader.ps1`, `Install-OpenWsaTolk.ps1`), matching the existing
   `scripts/*.ps1` convention, while shell build/prepare scripts stay next to the component like
   `guest/hals/`. Payloads (`tolk/`, `apks/`, `.keys/`) are git-ignored — do not commit them.

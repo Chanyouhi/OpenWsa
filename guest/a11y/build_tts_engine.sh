@@ -6,7 +6,11 @@
 #
 # 需要：Android SDK（aapt2 / d8 / apksigner / android.jar）、JDK 17+、keytool。
 # SDK 路径按环境变量 ANDROID_SDK_ROOT / ANDROID_HOME，或 /root/Android/Sdk 自动探测。
-# 签名用一次性自签密钥，默认放 guest/a11y/.keys/（已在 .gitignore 里），因为它只是装进自己的客机。
+#
+# 签名与仓库其它组件同一套：openwsa_platform.jks / 别名 openwsa_platform / 口令 openwsa，
+# 默认密钥目录 /mnt/f/OpenWsaBuild/a15/keys（与 guest/overlays、tools/a15 一致），可用环境变量覆盖：
+#   OPENWSA_PLATFORM_KEY_DIR / OPENWSA_PLATFORM_KEYSTORE / OPENWSA_PLATFORM_KEY_ALIAS / OPENWSA_PLATFORM_KEY_PASS
+# 密钥不存在时按 tools/a15/remap_wsa_apks_a15.py 的同一参数现场生成。
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -81,25 +85,27 @@ with zipfile.ZipFile(dst, 'a', compression=zipfile.ZIP_DEFLATED) as z:
 PY
 "$bt"zipalign -p -f 4 "$work/unaligned.apk" "$work/aligned.apk"
 
-# --- 5. 签名 ---------------------------------------------------------------
+# --- 5. 签名（项目平台密钥，与 SystemUI / SystemApp / RRO 同一套） ---------
 echo "==> [5/5] 签名"
-keystore_dir="${OPENWSA_A11Y_KEYSTORE_DIR:-$here/.keys}"
-keystore="$keystore_dir/openwsa-a11y.jks"
-storepass="openwsa-a11y"
-mkdir -p "$keystore_dir"
+key_dir="${OPENWSA_PLATFORM_KEY_DIR:-/mnt/f/OpenWsaBuild/a15/keys}"
+keystore="${OPENWSA_PLATFORM_KEYSTORE:-$key_dir/openwsa_platform.jks}"
+key_alias="${OPENWSA_PLATFORM_KEY_ALIAS:-openwsa_platform}"
+key_pass="${OPENWSA_PLATFORM_KEY_PASS:-openwsa}"
+mkdir -p "$(dirname "$keystore")"
 if [ ! -f "$keystore" ]; then
-    echo "  生成一次性签名密钥：$keystore"
+    # 与 tools/a15/remap_wsa_apks_a15.py 的 ensure_signing_key() 完全一致
+    echo "  生成 OpenWSA 平台密钥：$keystore"
     keytool -genkeypair -keystore "$keystore" -storetype PKCS12 \
-        -alias openwsa-a11y -keyalg RSA -keysize 2048 -validity 10000 \
-        -storepass "$storepass" -keypass "$storepass" \
-        -dname "CN=OpenWsa A11y, O=OpenWsa, C=CN" >/dev/null 2>&1
+        -alias "$key_alias" -keyalg RSA -keysize 2048 -validity 10000 \
+        -storepass "$key_pass" -keypass "$key_pass" \
+        -dname "CN=OpenWSA Platform, OU=Android, O=OpenWsa, L=Local, ST=Local, C=US" >/dev/null 2>&1
 fi
 "$bt"apksigner sign \
-    --ks "$keystore" --ks-pass "pass:$storepass" --key-pass "pass:$storepass" \
-    --ks-key-alias openwsa-a11y \
+    --ks "$keystore" --ks-pass "pass:$key_pass" --key-pass "pass:$key_pass" \
+    --ks-key-alias "$key_alias" \
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
     --out "$out" "$work/aligned.apk"
-"$bt"apksigner verify --print-certs "$out" | head -3
+"$bt"apksigner verify --print-certs "$out" | sed -n '1,2p' 
 
 echo
 echo "完成：$out"
