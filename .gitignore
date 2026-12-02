@@ -43,6 +43,7 @@ build/
 *.p12
 *.key
 *.pem
+*.jks
 Signing/
 README_PRIVATE_KEY.txt
 

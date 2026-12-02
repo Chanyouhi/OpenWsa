@@ -2,7 +2,7 @@
 
 - **GitHub 开源仓库**：https://github.com/Chanyouhi/OpenWsa (`Apache-2.0`)
 - **统计范围**：`D:\WSABuilds\OpenWsaSettings\`（宿主机 C++20/WinUI 3 + Android Guest 源码，已剔除 `bin`/`obj`/`third_party`/`local_nuget`/`backups`）与 `D:\WSABuilds\OpenWsaSystemUI\`
-- **自研核心源码总计**：**258 个源码文件** · **103,818 行代码 (LOC)** · **4.28 MB 纯文本源码**
+- **自研核心源码总计**：**266 个源码文件** · **104,844 行代码 (LOC)** · **4.28 MB 纯文本源码**（含无障碍分支新增的 `guest/a11y` 8 文件 / 1,026 行）
 
 ---
 
@@ -28,8 +28,12 @@
 | Guest · Tools (`guest/tools`) | 4 | 233 | openwsa_mount_shared (VirtioFS /sdcard/Windows 挂载工具) 等 Android 原生工具 | - |
 | Guest · Android Apps (`android`) | 1 | 1,784 | OpenWsaImeService 等 Android 端定制组件源码 | `WsaBridge.java` (1784) |
 | Guest · SELinux Policy (`sepolicy`) | 10 | 2,216 | Android 15 定制 SELinux 策略规则 | - |
+| Guest · Accessibility & Speech (`guest/a11y`) | 8 | 1,026 | 屏幕阅读器启用链路、OpenWsa 语音桥 TTS 引擎（`org.openwsa.tts`）、TalkBack/eSpeak/Tolk 获取与落位脚本 | `OpenWsaTtsService.java` (191), `install_screen_reader.ps1` (283), `install_tolk.ps1` (125) |
 | Kernel & Packaging (`kernel`, `packaging`, `scripts`, `tools`) | 33 | 2,708 | Linux 6.6 内核配置、MSIX 打包配置、构建/部署与运维脚本 | - |
-| **总计 (Total)** | **258** | **103,818** | **OpenWsa 完整宿主机 + Android 15 客机栈** | — |
+| **总计 (Total)** | **266** | **104,844** | **OpenWsa 完整宿主机 + Android 15 客机栈** | — |
+
+> 新增于无障碍分支：`guest/a11y` 8 个源码文件 / 1,026 行（Java 191、Shell 398、PowerShell 408、XML 清单 29），
+> 已计入上表与总计；该目录的 `README.md`、抓取下来的 Tolk/APK 与自签密钥均不计入（后两者也不入库）。
 
 ---
 
@@ -39,14 +43,14 @@
 | :--- | ---: | ---: | ---: |
 | C++ | 64 | 66,845 | 64.4% |
 | C | 20 | 11,733 | 11.3% |
-| Java | 34 | 9,453 | 9.1% |
+| Java | 35 | 9,644 | 9.2% |
 | C/C++ Header | 67 | 8,221 | 7.9% |
 | SELinux Policy | 8 | 2,032 | 2.0% |
 | Python | 12 | 1,661 | 1.6% |
-| Shell | 21 | 1,324 | 1.3% |
-| PowerShell | 7 | 950 | 0.9% |
+| Shell | 25 | 1,722 | 1.6% |
+| PowerShell | 9 | 1,358 | 1.3% |
 | MSBuild | 6 | 742 | 0.7% |
-| XML / XAML | 6 | 486 | 0.5% |
+| XML / XAML | 7 | 515 | 0.5% |
 | Win32 / Android RC | 5 | 151 | 0.1% |
 | IDL | 3 | 142 | 0.1% |
 | Markdown | 2 | 66 | 0.1% |

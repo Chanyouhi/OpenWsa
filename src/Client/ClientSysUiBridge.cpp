@@ -590,8 +590,8 @@ namespace {
 
 std::filesystem::path ModuleDirectory() {
     wchar_t buf[MAX_PATH * 4]{};
-    const DWORD n = GetModuleFileNameW(nullptr, buf, _countof(buf));
-    if (n == 0 || n >= _countof(buf)) {
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(_countof(buf)));
+    if (n == 0 || static_cast<size_t>(n) >= _countof(buf)) {
         return {};
     }
     return std::filesystem::path(buf).parent_path();
@@ -896,12 +896,17 @@ bool ClientSysUiBridge::EnsureTolkLoaded() noexcept {
                              L"Android TTS utterances stay silent");
             return false;
         }
+        // C4191 (unsafe FARPROC -> typed pointer) is unavoidable with GetProcAddress; the
+        // signatures below match Tolk.h, so silence it locally instead of project-wide.
+#pragma warning(push)
+#pragma warning(disable : 4191)
         tolk_->load = reinterpret_cast<TolkApi::LoadFn>(GetProcAddress(tolk_->module, "Tolk_Load"));
         tolk_->unload = reinterpret_cast<TolkApi::UnloadFn>(GetProcAddress(tolk_->module, "Tolk_Unload"));
         tolk_->output = reinterpret_cast<TolkApi::OutputFn>(GetProcAddress(tolk_->module, "Tolk_Output"));
         tolk_->silence = reinterpret_cast<TolkApi::SilenceFn>(GetProcAddress(tolk_->module, "Tolk_Silence"));
         tolk_->trySapi = reinterpret_cast<TolkApi::TrySapiFn>(GetProcAddress(tolk_->module, "Tolk_TrySAPI"));
         tolk_->detect = reinterpret_cast<TolkApi::DetectFn>(GetProcAddress(tolk_->module, "Tolk_DetectScreenReader"));
+#pragma warning(pop)
         if (!tolk_->load || !tolk_->output) {
             LogClientMessage(L"ClientSysUiBridge: Tolk.dll is missing its exports, ignoring it");
             FreeLibrary(tolk_->module);
@@ -982,7 +987,7 @@ void ClientSysUiBridge::HotkeyLoop() noexcept {
     hotkeyThreadId_.store(GetCurrentThreadId(), std::memory_order_release);
     constexpr int kHotkeyId = 0x4F57; // 'OW'
     // Windows Subsystem for Android parity: Win + Ctrl + T toggles the Android screen reader.
-    if (!RegisterHotKey(nullptr, kHotkeyId, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'T')) {
+    if (!RegisterHotKey(nullptr, kHotkeyId, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, static_cast<UINT>('T'))) {
         LogClientMessage(L"ClientSysUiBridge: Win+Ctrl+T hotkey unavailable (error %lu)", GetLastError());
         hotkeyThreadId_.store(0, std::memory_order_release);
         return;
@@ -991,7 +996,7 @@ void ClientSysUiBridge::HotkeyLoop() noexcept {
 
     MSG msg{};
     while (!stop_.load(std::memory_order_acquire) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        if (msg.message == WM_HOTKEY && msg.wParam == kHotkeyId) {
+        if (msg.message == WM_HOTKEY && msg.wParam == static_cast<WPARAM>(kHotkeyId)) {
             const bool next = !ReadSharedBoolSetting(kKeyScreenReader, false);
             WriteSharedBoolSetting(kKeyScreenReader, next);
             SendCommand(next ? "SCREEN_READER 1" : "SCREEN_READER 0");
