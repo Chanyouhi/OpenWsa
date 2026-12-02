@@ -31,11 +31,12 @@ Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenW
 
 ### 2.1 `setScreenReader` 的改动
 
-- **强制收录 TalkBack**：`com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService`。只看 `FEEDBACK_SPOKEN` 不够——服务信息在部分机型/版本上不带该标志，会导致「装了但开不了」。
-- **保留既有服务**：先读当前 `enabled_accessibility_services`，做并集（启用）或差集（停用），不覆盖用户自己开的服务（例如 WSA 遗留的 `InputAccessibilityService` 仍然显式排除）。
+- **只开一个读屏**：优先 `com.google.android.accessibility.talkback`（product 构建），其次 `com.google.android.marvin.talkback`（Play 构建）；两者都没装时取第一个已装的会说话服务。不再一次性启用所有会说话服务——那样两个读屏会同时说话。只看 `FEEDBACK_SPOKEN` 不够，服务信息在部分构建上不带该标志，因此 TalkBack 按包名显式处理。
+- **用户的读屏优先**：启用前先看当前真正在跑的服务；如果其中有不属于本桥开启的（用户在 Android 里自己换的解说 / CSR / 另一份 TalkBack），就保持原样、不追加第二个读屏。
+- **只关自己开的**：本桥开启的组件记录在 `Settings.Secure` 的 `openwsa_a11y_managed_services`；停用只关闭这份记录，并在记录中剔除已停止运行的条目（详见 2.2.1）。
 - **补上 TTS 引擎**：`syncDefaultTtsEngine()` 先看当前默认引擎是否仍然安装；否则按 `com.google.android.tts` → `com.reecedunn.espeak` → 其它已装引擎的顺序选一个，并写 `tts_default_synth`；同时按系统 locale 写 `tts_default_lang/country/variant/locale`（ISO-3 形式），保证 TalkBack 一说话就是当前语言。
-- **返回值可诊断**：`OK SCREEN_READER=1 TALKBACK=1 SERVICES=1 TTS=com.reecedunn.espeak`，宿主日志里能直接看出是哪一环缺了。
-- **新命令 `A11Y_STATUS`**：回一行 `A11Y {...}` JSON，包含 `talkback`、已装会说话服务列表、已装 TTS 引擎、当前默认引擎、`accessibility_enabled` 与 `touch_exploration_enabled`。方便 `adb` 之外的通道（宿主桥）随时体检。
+- **返回值可诊断**：`OK SCREEN_READER=1 FRAMEWORK=1 BINDER=0 ENABLED=[…] DISABLED=[] ACTIVE=… TTS=com.reecedunn.espeak`，宿主日志里能直接看出启停的是哪一个、当前生效的是哪一个。
+- **新命令 `A11Y_STATUS`**：回一行 `A11Y {...}` JSON，包含 `talkback`（装了哪几个）、`services`、`tts`、`default`、`enabled`、`touch`、`running`、`active`（当前生效的读屏）与 `managed`（本桥开启的）。方便 `adb` 之外的通道（宿主桥）随时体检。
 
 对应代码：`OpenWsaSystemUI/com/android/systemui/openwsa/OpenWsaSysUiBridge.java`
 （`A11Y_TALKBACK_PKGS`、`OPENWSA_TTS_*`、`querySpokenAccessibilityServices`、`queryInstalledTtsEngines`、`syncDefaultTtsEngine`、`talkBackComponents`、`setServiceEnabledViaFramework`、`setServiceEnabledViaBinder`、`enabledAccessibilityServices`、`setScreenReader`、`buildA11yStatusLine`、`registerTtsRelay`、`relayTtsSay`，以及命令分发里的 `A11Y_STATUS` 分支）。
@@ -45,6 +46,17 @@ Narrator / NVDA / JAWS  ──►  ClientSysUiBridge            ──►  OpenW
 ### 2.2 为什么宿主不用改
 
 宿主本来就是权威方（Windows 阅读器是否在跑），协议也是现成的单行文本。新增的 `A11Y` 行宿主不解析也不会出错（`HandleIncomingLine` 按前缀分发，未知前缀直接忽略）。如果以后想在 OpenWsa 设置里做「Android 朗读」独立开关，只需要在 `ClientSysUiBridge` 里加一个 LocalSettings 键作为 `lastSr = winSr || forced` 的旁路，仍不必改协议。
+
+### 2.2.1 用户换读屏
+
+客机读屏不限于 TalkBack。规则是「用户的显式选择优先、只动自己开的那一个」：
+
+- `SCREEN_READER 1` 时如果已有不由本桥开启的无障碍服务在运行，保持原样（不追加 TalkBack，避免两个读屏同时说话）。
+- 本桥开启的组件写入 `Settings.Secure` 的 `openwsa_a11y_managed_services`；`SCREEN_READER 0` 只关闭这份记录里的组件。
+- 记录中已停止运行的条目会被剔除（等价于「用户换过读屏」），因此之后的关闭动作不会误关新读屏。
+- 语音出口与读屏无关：走系统 TTS 的读屏会经 `org.openwsa.tts` → Tolk 出声；自带引擎的读屏在客机内合成、
+  经既有 48 kHz vsock 音频通道出声，同样能听见，只是不经过 Tolk。
+- `A11Y_STATUS` 输出 `active` 与 `managed` 两个字段，便于确认当前生效的是哪一个读屏。
 
 ## 2.3 官方 WSA 是怎么做的（研究结论，作为本方案的对照）
 

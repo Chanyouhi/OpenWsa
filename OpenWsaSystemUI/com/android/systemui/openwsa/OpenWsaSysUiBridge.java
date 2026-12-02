@@ -711,6 +711,8 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
     private static final String OPENWSA_TTS_ACTION_STOP = "org.openwsa.tts.STOP";
     private static final int OPENWSA_TTS_MAX_CHARS = 4000;
     private static final String OPENWSA_SCREEN_READER_KEY = "openwsa_screen_reader_enabled";
+    // Components this bridge switched on itself; everything else belongs to the user's own choice.
+    private static final String OPENWSA_A11Y_MANAGED_KEY = "openwsa_a11y_managed_services";
 
     private static final String A11Y_TTS_ACTION = "android.intent.action.TTS_SERVICE";
     // Preferred engines, best first: our own Windows-voice bridge, then Google TTS if the guest
@@ -893,85 +895,160 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
      * persisted mirror so reboots and other readers stay consistent. If the framework call is
      * unavailable the old settings-only path still runs, so nothing gets worse.
      */
-    private String setScreenReader(boolean enabled) {
+    /** First installed TalkBack build, the product/AOSP id preferred. */
+    private String firstTalkBackComponent() {
+        java.util.List<String> talkBack = talkBackComponents();
+        return talkBack.isEmpty() ? null : talkBack.get(0);
+    }
+
+    /** Services this bridge switched on itself; anything else was chosen by the user. */
+    private java.util.LinkedHashSet<String> readManagedServices() {
+        java.util.LinkedHashSet<String> managed = new java.util.LinkedHashSet<>();
         try {
-            android.content.ContentResolver cr = mContext.getContentResolver();
-            java.util.LinkedHashSet<String> activeServices = new java.util.LinkedHashSet<>();
-            String current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            if (current != null && !current.isEmpty()) {
-                for (String s : current.split(":")) {
+            String raw = Settings.Secure.getString(mContext.getContentResolver(), OPENWSA_A11Y_MANAGED_KEY);
+            if (raw != null && !raw.isEmpty()) {
+                for (String s : raw.split(":")) {
                     String trimmed = s.trim();
-                    if (!trimmed.isEmpty()) activeServices.add(trimmed);
+                    if (!trimmed.isEmpty()) managed.add(trimmed);
                 }
             }
+        } catch (Throwable ignored) {
+        }
+        return managed;
+    }
 
-            java.util.List<String> spokenServices = querySpokenAccessibilityServices();
-            java.util.List<String> talkBack = talkBackComponents();
-            for (String comp : talkBack) {
-                if (!spokenServices.contains(comp)) spokenServices.add(comp);
+    private void writeManagedServices(java.util.Set<String> managed) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (String s : managed) {
+                if (sb.length() > 0) sb.append(':');
+                sb.append(s);
             }
-            java.util.List<String> ttsEngines = queryInstalledTtsEngines();
+            Settings.Secure.putString(mContext.getContentResolver(), OPENWSA_A11Y_MANAGED_KEY, sb.toString());
+        } catch (Throwable ignored) {
+            // Pre-unlock or no WRITE_SECURE_SETTINGS: the in-memory decision still applies.
+        }
+    }
+
+    /**
+     * Windows screen reader (Narrator / NVDA / JAWS ...) switched on or off -> drive the guest reader.
+     *
+     * <p>A reader the user picked inside Android (Jieshuo, CSR, another TalkBack build, ...) always wins:
+     * this method never switches it off and never starts a second one next to it, because two readers
+     * would talk over each other. Only the services recorded in {@code openwsa_a11y_managed_services}
+     * are switched on and later off again, so a manual choice survives a Windows screen reader toggle
+     * and survives this bridge enabling something else earlier.
+     */
+    private String setScreenReader(boolean enabled) {
+        try {
+            final android.content.ContentResolver cr = mContext.getContentResolver();
+            final java.util.LinkedHashSet<String> managed = readManagedServices();
+            final java.util.Set<String> running = enabledAccessibilityServices();
+            final java.util.List<String> spoken = querySpokenAccessibilityServices();
+            final java.util.List<String> ttsEngines = queryInstalledTtsEngines();
+
+            // Anything running that we did not switch on belongs to the user.
+            final java.util.LinkedHashSet<String> userOwned = new java.util.LinkedHashSet<>(running);
+            userOwned.removeAll(managed);
+
+            final java.util.LinkedHashSet<String> toEnable = new java.util.LinkedHashSet<>();
+            final java.util.LinkedHashSet<String> toDisable = new java.util.LinkedHashSet<>();
 
             if (enabled) {
-                activeServices.addAll(spokenServices);
+                if (!userOwned.isEmpty()) {
+                    Slog.i(TAG, "guest reader already active, leaving it alone: " + userOwned);
+                } else {
+                    String chosen = firstTalkBackComponent();
+                    if (chosen == null && !spoken.isEmpty()) {
+                        chosen = spoken.get(0);
+                    }
+                    if (chosen != null && !running.contains(chosen)) {
+                        toEnable.add(chosen);
+                    }
+                }
             } else {
-                activeServices.removeAll(spokenServices);
+                toDisable.addAll(managed);
+                if (managed.isEmpty()) {
+                    // Images that predate the bookkeeping recorded nothing: still silence the TalkBack
+                    // builds this bridge is known to start, but nothing else.
+                    for (String comp : talkBackComponents()) {
+                        if (running.contains(comp)) toDisable.add(comp);
+                    }
+                }
             }
 
             int frameworkOk = 0;
             int binderOk = 0;
-            for (String comp : spokenServices) {
-                if (setServiceEnabledViaFramework(comp, enabled)) {
-                    frameworkOk++;
-                } else if (setServiceEnabledViaBinder(comp, enabled)) {
-                    binderOk++;
-                }
+            for (String comp : toEnable) {
+                if (setServiceEnabledViaFramework(comp, true)) frameworkOk++;
+                else if (setServiceEnabledViaBinder(comp, true)) binderOk++;
+            }
+            for (String comp : toDisable) {
+                if (setServiceEnabledViaFramework(comp, false)) frameworkOk++;
+                else if (setServiceEnabledViaBinder(comp, false)) binderOk++;
             }
 
             mScreenReaderRequested = enabled ? 1 : 0;
 
-            // Mirror the state into Settings.Secure so reboots and other readers stay consistent.
-            // Before the first unlock the credential-protected settings are not readable/writable yet;
-            // that must not stop the framework toggle above, so this block is best effort and gets
-            // re-applied when ACTION_USER_UNLOCKED arrives.
+            // Mirror into Settings.Secure; best effort because CE storage is unreadable before the
+            // first unlock (the framework toggle above already took effect by then).
             String tts = null;
             try {
+                java.util.LinkedHashSet<String> activeServices = new java.util.LinkedHashSet<>();
+                String current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                if (current != null && !current.isEmpty()) {
+                    for (String s : current.split(":")) {
+                        String trimmed = s.trim();
+                        if (!trimmed.isEmpty()) activeServices.add(trimmed);
+                    }
+                }
+                activeServices.addAll(toEnable);
+                activeServices.removeAll(toDisable);
+
                 StringBuilder joined = new StringBuilder();
                 for (String s : activeServices) {
                     if (joined.length() > 0) joined.append(':');
                     joined.append(s);
                 }
                 Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, joined.toString());
-                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED,
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, activeServices.isEmpty() ? 0 : 1);
+                Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED,
                         (enabled || !activeServices.isEmpty()) ? 1 : 0);
-                Settings.Secure.putInt(cr, Settings.Secure.TOUCH_EXPLORATION_ENABLED, enabled ? 1 : 0);
                 Settings.Secure.putInt(cr, OPENWSA_SCREEN_READER_KEY, enabled ? 1 : 0);
                 tts = enabled ? syncDefaultTtsEngine(ttsEngines)
                         : Settings.Secure.getString(cr, "tts_default_synth");
+
+                java.util.LinkedHashSet<String> nextManaged = new java.util.LinkedHashSet<>(managed);
+                nextManaged.removeAll(toDisable);
+                nextManaged.addAll(toEnable);
+                if (!running.isEmpty()) {
+                    // Forget entries that stopped running on their own (the user switched reader).
+                    java.util.LinkedHashSet<String> keep = new java.util.LinkedHashSet<>(running);
+                    keep.addAll(toEnable);
+                    nextManaged.retainAll(keep);
+                }
+                writeManagedServices(nextManaged);
             } catch (Throwable t) {
                 Slog.w(TAG, "screen reader settings mirror deferred until unlock: " + t);
             }
 
-            java.util.Set<String> running = enabledAccessibilityServices();
-            StringBuilder runningTalkBack = new StringBuilder();
-            for (String comp : talkBack) {
-                if (running.contains(comp)) {
-                    if (runningTalkBack.length() > 0) runningTalkBack.append(',');
-                    runningTalkBack.append(comp);
-                }
+            String active = "";
+            for (String comp : enabledAccessibilityServices()) {
+                active = comp;
+                break;
             }
-
             Slog.i(TAG, "Screen reader " + (enabled ? "ON" : "OFF")
                     + " (framework=" + frameworkOk + ", binder=" + binderOk
-                    + ", spoken=" + spokenServices.size() + ", talkback=" + talkBack.size()
-                    + ", running=" + running.size() + ", tts=" + tts + ")");
+                    + ", spoken=" + spoken.size() + ", enable=" + toEnable
+                    + ", disable=" + toDisable + ", tts=" + tts + ")");
             broadcastLine("STATUS " + buildStatusJson());
             broadcastLine(buildA11yStatusLine());
             return "OK SCREEN_READER=" + (enabled ? 1 : 0)
-                    + " TALKBACK=" + (talkBack.isEmpty() ? 0 : 1)
                     + " FRAMEWORK=" + frameworkOk
                     + " BINDER=" + binderOk
-                    + " RUNNING=" + (runningTalkBack.length() == 0 ? "none" : runningTalkBack.toString())
+                    + " ENABLED=" + (toEnable.isEmpty() ? "none" : toEnable.toString())
+                    + " DISABLED=" + (toDisable.isEmpty() ? "none" : toDisable.toString())
+                    + " ACTIVE=" + (active.isEmpty() ? "none" : active)
                     + " TTS=" + (tts == null || tts.isEmpty() ? "none" : tts);
         } catch (Throwable t) {
             Slog.w(TAG, "setScreenReader failed", t);
@@ -1016,9 +1093,19 @@ public final class OpenWsaSysUiBridge implements OpenWsaVolumeController.Listene
         sb.append(",\"running\":[");
         java.util.Set<String> running = enabledAccessibilityServices();
         boolean first = true;
+        String active = "";
         for (String comp : running) {
             if (!first) sb.append(',');
             first = false;
+            if (active.isEmpty()) active = comp;
+            sb.append('"').append(esc(comp)).append('"');
+        }
+        sb.append("],\"active\":\"").append(esc(active)).append('"');
+        sb.append(",\"managed\":[");
+        boolean firstManaged = true;
+        for (String comp : readManagedServices()) {
+            if (!firstManaged) sb.append(',');
+            firstManaged = false;
             sb.append('"').append(esc(comp)).append('"');
         }
         sb.append("]}");

@@ -169,6 +169,23 @@ adb -s 127.0.0.1:58526 shell dumpsys accessibility | findstr /i talkback
 `TTS_SAY chars=...`；按 `Win+Ctrl+T` 会看到 `hotkey -> Android screen reader 1`。三行里缺哪一条就能定位
 是 Tolk 落位、语音识别还是桥接的问题。
 
+## 在 Android 内换读屏（换成别的屏幕阅读器）
+
+客机里的读屏不一定是 TalkBack：用户可能换成解说（Jieshuo）、CSR、另一份 TalkBack 构建，或自带语音引擎的读屏。
+这条链路按以下规则兼容：
+
+- **用户选的读屏优先**：`SCREEN_READER 1` 时如果已经有「不是我们开的」无障碍服务在运行，就什么都不动（不启 TalkBack、
+  也不在旁边再开一个，避免两个读屏抢话），只记一行日志。
+- **只启停自己那一个**：我们开启的组件记录在 `Settings.Secure` 的 `openwsa_a11y_managed_services` 里；
+  `SCREEN_READER 0` 只关这些，用户自己开的读屏一律不碰。记录里已经不在运行的条目（说明用户换了读屏）会被自动剔除，
+  之后再关 Windows 阅读器也不会误关新读屏。
+- **不再一次开一堆**：改为「只开一个读屏」——优先 TalkBack（product 构建优先），没有 TalkBack 时取第一个已装的会说话服务。
+- **语音仍然可用**：新读屏只要走 Android 的 TTS 框架，就会用到 `org.openwsa.tts` → Tolk，声音仍是宿主的读屏语音；
+  如果新读屏自带引擎、不经系统 TTS，它在客机内合成后走既有音频通道（也在 Windows 出声），只是不经过 Tolk。
+- **默认引擎不被抢回**：`syncDefaultTtsEngine()` 只在「当前设置为空 / 指向未安装的包」时改写，你把默认引擎换成别的不会被覆盖。
+- **ADB 安装脚本的 `-Uninstall`** 现在只移除 TalkBack 组件，不会清空整个无障碍服务列表，其它读屏不受影响。
+- `A11Y_STATUS` 里新增 `active`（当前真正在跑的那一个）与 `managed`（我们开的），换读屏后可用它核对状态。
+
 ## 键盘与指针
 
 `OpenWsaInputHandler` 已把 `Tab`（VK 0x09）映射为 `KEYCODE_TAB`、方向键映射为 `KEYCODE_DPAD_*`，

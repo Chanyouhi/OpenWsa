@@ -162,13 +162,29 @@ Write-Output 'guest : connected'
 if ($Uninstall) {
     Write-Output '-- Uninstalling --'
     try {
-        # 'settings put' with an empty value is not representable over 'adb shell', use delete instead
-        Invoke-Adb shell settings delete secure enabled_accessibility_services | Out-Null
-        Invoke-Adb shell settings put secure accessibility_enabled 0 | Out-Null
-        Invoke-Adb shell settings put secure touch_exploration_enabled 0 | Out-Null
+        # Remove only the TalkBack components this installer enabled. A reader the user picked inside
+        # Android (Jieshuo, CSR, another TalkBack build, ...) must survive the uninstall.
+        $remaining = @()
+        $current = Get-GuestSetting -Namespace secure -Key enabled_accessibility_services
+        if ($current) {
+            $remaining = @($current -split ':' | ForEach-Object { $_.Trim() } | Where-Object {
+                $_ -and ($_ -notmatch 'com\.google\.android\.(accessibility|marvin)\.talkback')
+            })
+        }
+        if ($remaining.Count -gt 0) {
+            Write-Output ("  other accessibility services kept: " + ($remaining -join ','))
+            Invoke-Adb shell settings put secure enabled_accessibility_services ($remaining -join ':') | Out-Null
+            Invoke-Adb shell settings put secure accessibility_enabled 1 | Out-Null
+        } else {
+            # 'settings put' with an empty value is not representable over 'adb shell', use delete instead
+            Invoke-Adb shell settings delete secure enabled_accessibility_services | Out-Null
+            Invoke-Adb shell settings put secure accessibility_enabled 0 | Out-Null
+            Invoke-Adb shell settings put secure touch_exploration_enabled 0 | Out-Null
+        }
+        Invoke-Adb shell settings delete secure openwsa_a11y_managed_services | Out-Null
         Invoke-Adb shell settings put secure openwsa_screen_reader_enabled 0 | Out-Null
     } catch {
-        Write-Warning "Could not clear accessibility settings: $($_.Exception.Message)"
+        Write-Warning "Could not adjust accessibility settings: $($_.Exception.Message)"
     }
     foreach ($pkg in ($talkBackPkgs + @($ttsPkg, $ttsBridgePkg))) {
         $present = (Invoke-Adb shell pm list packages $pkg) -join ''
