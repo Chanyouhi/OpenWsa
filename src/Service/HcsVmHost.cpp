@@ -1302,19 +1302,22 @@ HRESULT HcsVmHost::CreateVm(
                                     const bool readFsOk = instIds.empty() || readExact(instIds.data(), instIds.size() * sizeof(GUID));
 
                                     // Attach OpenWsaVirtioGpu PCIe device via FlexibleIov
-                                    if (resp.gpuAttached != 0) {
-                                        const std::wstring gpuJson = HcsJsonBuilder::BuildModifyFlexibleIovJson(
-                                            resp.gpuInstanceId, kClsidVirtioGpu, L"ExternalRestricted");
-                                        std::wstring gpuDoc;
-                                        const HRESULT hrGpu = ModifySystemJson(vm->systemHandle, gpuJson, 15000, &gpuDoc, nullptr);
-                                        if (SUCCEEDED(hrGpu)) {
-                                            LogServiceMessage(L"[HcsVmHost] FlexibleIov OpenWsaVirtioGpu attached cleanly (zero wsldevicehost.dll).");
-                                        } else {
-                                            LogServiceMessage(
-                                                L"[HcsVmHost] FlexibleIov OpenWsaVirtioGpu warning hr=0x%08lX doc=%ls",
-                                                static_cast<unsigned long>(hrGpu), gpuDoc.c_str());
+                                        if (resp.gpuAttached != 0) {
+                                            // FIX: 'ExternalRestricted' hosting is rejected with E_UNEXPECTED (0x8000FFFF) on this
+                                            // Windows build; the device instance created by the in-process device host is only
+                                            // resolvable through the plain 'External' hosting model. Verified by A/B on a live VM.
+                                            const std::wstring gpuJson = HcsJsonBuilder::BuildModifyFlexibleIovJson(
+                                                resp.gpuInstanceId, kClsidVirtioGpu, L"External");
+                                            std::wstring gpuDoc;
+                                            const HRESULT hrGpu = ModifySystemJson(vm->systemHandle, gpuJson, 15000, &gpuDoc, userToken);
+                                            if (SUCCEEDED(hrGpu)) {
+                                                LogServiceMessage(L"[HcsVmHost] FlexibleIov OpenWsaVirtioGpu attached cleanly (hosting=External).");
+                                            } else {
+                                                LogServiceMessage(
+                                                    L"[HcsVmHost] FlexibleIov OpenWsaVirtioGpu warning hr=0x%08lX doc=%ls",
+                                                    static_cast<unsigned long>(hrGpu), gpuDoc.c_str());
+                                            }
                                         }
-                                    }
 
                                     // Attach all OpenWsaVirtioFs + DAX PCIe devices via FlexibleIov
                                     if (readFsOk && !instIds.empty()) {
@@ -1322,8 +1325,8 @@ HRESULT HcsVmHost::CreateVm(
                                         for (size_t i = 0; i < instIds.size(); ++i) {
                                             std::wstring fsDoc;
                                             const std::wstring fsJson = HcsJsonBuilder::BuildModifyFlexibleIovJson(
-                                                instIds[i], kGuidWsaPlan9Share, L"ExternalRestricted");
-                                            const HRESULT hrFs = ModifySystemJson(vm->systemHandle, fsJson, 15000, &fsDoc, nullptr);
+                                                instIds[i], kGuidWsaPlan9Share, L"External");
+                                            const HRESULT hrFs = ModifySystemJson(vm->systemHandle, fsJson, 15000, &fsDoc, userToken);
                                             if (SUCCEEDED(hrFs)) {
                                                 ++flexOk;
                                             } else {
